@@ -3,6 +3,7 @@ from datetime import date
 from catalog import Catalog
 from search.filters import matching_departures
 from search.ranking import match_score, sorted_order
+from search.relaxation import relax
 from search.results import SearchResult, TripHit
 from search.state import SearchState
 from search.text import search_terms, text_score
@@ -43,4 +44,7 @@ def search(
             )
         )
     ordered = sorted_order(hits, state.sort)
-    return SearchResult(hits=tuple(ordered[:limit]), total=len(ordered))
+    alternatives = () if ordered else relax(state, catalog, today)
+    return SearchResult(
+        hits=tuple(ordered[:limit]), total=len(ordered), alternatives=alternatives
+    )
