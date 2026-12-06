@@ -11,3 +11,7 @@ _Avoid_: date type, date match
 **Alternative**:
 A labelled zero-results option ("Keep X, change Y") that drops one constraint of the **SearchState** and ranks the remaining trips by distance to it. A search returns at most 2.
 _Avoid_: fallback, suggestion, relaxed result
+
+**Departure**:
+One dated run of a trip, with its own dates, price, sales status and seats. Each trip has several. The source data calls it a `tour`.
+_Avoid_: tour, date, session
