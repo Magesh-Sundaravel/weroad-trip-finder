@@ -23,9 +23,14 @@ def search(
         today: Demo today, passed by the caller.
         limit: Maximum number of hits returned.
 
+    Raises:
+        ValueError: `state` names a destination, continent, travel type or mood
+            that is not in `catalog`.
+
     Returns:
         The result; `total` counts matching trips before the `limit` cut.
     """
+    state.check_against(catalog)
     ordered = _strict_hits(state, catalog, today)
     alternatives = ()
     no_results = None

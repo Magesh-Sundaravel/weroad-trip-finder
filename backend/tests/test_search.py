@@ -512,7 +512,10 @@ def test_text_alternative_drops_text_and_keeps_other_constraints():
 
 
 def test_travel_types_alternative_drops_types():
-    cat = catalog_of(trip(1, [dep("a")], travelTypes=["Beach Life"]))
+    cat = catalog_of(
+        trip(1, [dep("a")], travelTypes=["Beach Life"]),
+        trip(2, [], travelTypes=["City Escape"]),
+    )
     alt = run(cat, travel_types=["City Escape"]).alternatives[0]
     assert alt.relaxed == "travel_types"
     assert alt.label == "Change travel types"
@@ -532,7 +535,7 @@ def test_destination_alternative_keeps_continent_of_dropped_destinations():
 
 
 def test_destination_relaxation_skipped_when_continent_filter_contradicts():
-    cat = catalog_of(trip(1, [dep("a")]))  # Italy, Europe
+    cat = catalog_of(trip(1, [dep("a")]), trip(2, [], continent="Asia"))
     result = run(cat, destinations=["Italy"], continents=["Asia"])
     assert [a.relaxed for a in result.alternatives] == ["continent"]
 
@@ -601,7 +604,8 @@ def test_dedup_keeps_overlapping_sets():
 
 def test_candidate_without_results_does_not_count():
     cat = catalog_of(
-        trip(1, [dep("a", start="2026-12-20")], travelTypes=["Beach Life"])
+        trip(1, [dep("a", start="2026-12-20")], travelTypes=["Beach Life"]),
+        trip(2, [], travelTypes=["Trekking & Hiking"]),
     )
     result = run(cat, text="zzz", travel_types=["Beach Life"], **DEC)
     # dates drop: text still unmet -> none; text drop: dates unmet -> none
@@ -685,6 +689,27 @@ def test_text_matches_word_prefix_not_substring():
         trip(2, [dep("b")], description="Check Facebook for photos"),
     )
     assert hit_ids(run(cat, text="cook")) == [1]
+
+
+def test_text_matches_inflections_not_other_words():
+    cat = catalog_of(
+        trip(1, [dep("a")], description="Cooking classes"),
+        trip(2, [dep("b")], description="A classic tour"),
+    )
+    assert hit_ids(run(cat, text="class")) == [1]
+    assert hit_ids(run(cat, text="cook")) == [1]
+
+
+def test_weak_single_term_match_is_not_a_text_match():
+    cat = catalog_of(
+        trip(1, [dep("a")], description="Cooking lesson"),
+        trip(2, [dep("b")], description="Let us show you around"),
+    )
+    # 4 terms: a description-only hit on one term scores 0.25, under the minimum.
+    state = {"text": "cooking class", "text_synonyms": ["cooking", "cook", "show"]}
+    assert hit_ids(run(cat, **state)) == [1]
+    # A single-term query is not diluted: the same weak-field hit still counts.
+    assert hit_ids(run(cat, text="show")) == [2]
 
 
 def test_text_ignores_case_and_accents():

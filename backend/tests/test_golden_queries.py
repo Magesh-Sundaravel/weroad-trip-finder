@@ -59,16 +59,15 @@ def test_cooking_class_19_to_24_oct(catalog):
     assert result.no_results is None
     # Only A: dropping cooking leaves the 19-24 Oct window empty too (rule 1).
     assert len(result.alternatives) == 1
-    # Japan and Mexico rank here only through prefix matches ("class" in
-    # "classic", "show" in "show you"); the date ranking ignores text score.
+    # "classic" and "show you" are not text matches (ADR-0003 amendment).
     assert_alternative(
         result.alternatives[0],
         Constraint.DATES,
         "Keep cooking class, change dates",
         [
             ("Madagascar", "2026-10-30", 1799),
-            ("Japan", "2026-11-04", 3209),
-            ("Mexico", "2026-11-08", 2049),
+            ("Thailand", "2026-11-14", 1519),
+            ("Costa Rica", "2026-12-01", 2579),
         ],
     )
     assert_all_bookable(result)
