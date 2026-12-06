@@ -5,7 +5,7 @@ from datetime import date
 from catalog import Catalog, Departure, Trip
 from search.hits import scored_hits
 from search.ranking import sorted_order
-from search.results import Alternative, Constraint, TripHit
+from search.results import Alternative, Constraint, Removable, TripHit
 from search.state import SearchState
 
 MAX_ALTERNATIVES = 2
@@ -18,15 +18,15 @@ _Distance = Callable[[Trip, Departure, SearchState], int]
 class _Candidate:
     """A relaxable constraint: how to drop it, name it and rank its alternative.
 
-    `drop` is the state fields to clear, or a function building them from the
-    state and catalog (returning None when the candidate cannot be relaxed).
+    `drop` builds the relaxed state from the state and catalog (None when the
+    candidate cannot be relaxed).
     `distance` is set for candidates that define their own ranking (lower is
     nearer to the dropped constraint); such rankings ignore `sort`.
     """
 
     constraint: Constraint
     name: str
-    drop: dict[str, object] | Callable[[SearchState, Catalog], dict | None]
+    drop: Callable[[SearchState, Catalog], SearchState | None]
     is_set: Callable[[SearchState], bool]
     value: Callable[[SearchState], str]
     distance: _Distance | None = None
@@ -47,14 +47,6 @@ def _date_distance(trip: Trip, departure: Departure, state: SearchState) -> int:
     return 0
 
 
-def _price_distance(trip: Trip, departure: Departure, state: SearchState) -> int:
-    return _gap(departure.price_eur, state.min_price, state.max_price)
-
-
-def _days_distance(trip: Trip, departure: Departure, state: SearchState) -> int:
-    return _gap(trip.number_of_days, state.min_days, state.max_days)
-
-
 def _dates_value(s: SearchState) -> str:
     if s.date_from and s.date_to:
         return f"{s.date_from} to {s.date_to}"
@@ -63,9 +55,11 @@ def _dates_value(s: SearchState) -> str:
 
 def _budget_value(s: SearchState) -> str:
     if s.min_price is not None and s.max_price is not None:
-        return f"€{s.min_price} to €{s.max_price}"
+        return f"€{s.min_price:,} to €{s.max_price:,}"
     return (
-        f"from €{s.min_price}" if s.min_price is not None else f"under €{s.max_price}"
+        f"from €{s.min_price:,}"
+        if s.min_price is not None
+        else f"under €{s.max_price:,}"
     )
 
 
@@ -77,7 +71,14 @@ def _duration_value(s: SearchState) -> str:
     return f"up to {s.max_days} days"
 
 
-def _drop_destination(state: SearchState, catalog: Catalog) -> dict | None:
+def _clear(**fields: object) -> Callable[[SearchState, Catalog], SearchState]:
+    def drop(state: SearchState, catalog: Catalog) -> SearchState:
+        return state.model_copy(update=fields)
+
+    return drop
+
+
+def _drop_destination(state: SearchState, catalog: Catalog) -> SearchState | None:
     """Clear destinations but keep their continents (within any continent filter)."""
     continents = {
         t.continent for t in catalog.trips if t.destination in state.destinations
@@ -86,7 +87,9 @@ def _drop_destination(state: SearchState, catalog: Catalog) -> dict | None:
         continents &= set(state.continents)
     if not continents:
         return None
-    return {"destinations": [], "continents": sorted(continents)}
+    return state.model_copy(
+        update={"destinations": [], "continents": sorted(continents)}
+    )
 
 
 # Priority order (ADR-0004), all 7 constraints so `kept` and labels are complete.
@@ -95,7 +98,7 @@ _CANDIDATES: tuple[_Candidate, ...] = (
     _Candidate(
         Constraint.DATES,
         "dates",
-        {"date_from": None, "date_to": None},
+        _clear(date_from=None, date_to=None),
         lambda s: s.date_from is not None or s.date_to is not None,
         _dates_value,
         _date_distance,
@@ -103,30 +106,30 @@ _CANDIDATES: tuple[_Candidate, ...] = (
     _Candidate(
         Constraint.BUDGET,
         "budget",
-        {"min_price": None, "max_price": None},
+        _clear(min_price=None, max_price=None),
         lambda s: s.min_price is not None or s.max_price is not None,
         _budget_value,
-        _price_distance,
+        lambda t, d, s: _gap(d.price_eur, s.min_price, s.max_price),
     ),
     _Candidate(
         Constraint.DURATION,
         "duration",
-        {"min_days": None, "max_days": None},
+        _clear(min_days=None, max_days=None),
         lambda s: s.min_days is not None or s.max_days is not None,
         _duration_value,
-        _days_distance,
+        lambda t, d, s: _gap(t.number_of_days, s.min_days, s.max_days),
     ),
     _Candidate(
         Constraint.TEXT,
         "text",
-        {"text": None, "text_synonyms": []},
+        _clear(text=None, text_synonyms=[]),
         lambda s: bool(s.text),
         lambda s: str(s.text),
     ),
     _Candidate(
         Constraint.TRAVEL_TYPES,
         "travel types",
-        {"travel_types": []},
+        _clear(travel_types=[]),
         lambda s: bool(s.travel_types),
         lambda s: " or ".join(s.travel_types),
     ),
@@ -140,7 +143,7 @@ _CANDIDATES: tuple[_Candidate, ...] = (
     _Candidate(
         Constraint.CONTINENT,
         "continent",
-        {"continents": []},
+        _clear(continents=[]),
         lambda s: bool(s.continents),
         lambda s: " or ".join(s.continents),
     ),
@@ -198,11 +201,9 @@ def relax(state: SearchState, catalog: Catalog, today: date) -> tuple[Alternativ
     alternatives: list[Alternative] = []
     seen: set[frozenset[int]] = set()
     for candidate in active:
-        drop = candidate.drop
-        update = drop(state, catalog) if callable(drop) else drop
-        if update is None:
+        relaxed = candidate.drop(state, catalog)
+        if relaxed is None:
             continue
-        relaxed = state.model_copy(update=update)
         hits = _ranked_hits(candidate, relaxed, state, catalog, today)
         trip_ids = frozenset(h.trip.id for h in hits)
         if not hits or trip_ids in seen:
@@ -222,7 +223,7 @@ def relax(state: SearchState, catalog: Catalog, today: date) -> tuple[Alternativ
     return tuple(alternatives)
 
 
-def set_constraints(state: SearchState) -> tuple[str, ...]:
+def set_constraints(state: SearchState) -> tuple[Removable, ...]:
     """Return every set constraint a user could remove, in suggestion order.
 
     Relaxable constraints in priority order, then age, max_physical,
@@ -234,14 +235,14 @@ def set_constraints(state: SearchState) -> tuple[str, ...]:
     Returns:
         Constraint names.
     """
-    relaxable = [str(c.constraint) for c in _CANDIDATES if c.is_set(state)]
+    relaxable = [Removable(c.constraint) for c in _CANDIDATES if c.is_set(state)]
     others = [
         name
         for name, is_set in (
-            ("age", state.age is not None),
-            ("max_physical", state.max_physical is not None),
-            ("confirmed_only", bool(state.confirmed_only)),
-            ("private_room", bool(state.private_room)),
+            (Removable.AGE, state.age is not None),
+            (Removable.MAX_PHYSICAL, state.max_physical is not None),
+            (Removable.CONFIRMED_ONLY, bool(state.confirmed_only)),
+            (Removable.PRIVATE_ROOM, bool(state.private_room)),
         )
         if is_set
     ]

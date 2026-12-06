@@ -24,3 +24,4 @@ Ranking: the state's `sort` if set, otherwise match score, then earliest bookabl
 - A group too large for every departure gets a clear message, not a silently smaller group.
 - Up to 2 alternatives per search; later candidates are not shown even if they would produce results.
 - Replaces two earlier drafts: a chained order with ±7/±14-day date widening, and fixed amounts (+20% budget, ±2 days).
+- Moods are never a relaxation candidate: they only rank and never filter (decision 6, #8), so there is nothing to drop.

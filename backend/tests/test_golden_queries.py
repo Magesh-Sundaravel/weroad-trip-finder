@@ -187,7 +187,7 @@ def test_safari_under_1500(catalog):
     assert_alternative(
         b,
         Constraint.TRAVEL_TYPES,
-        "Keep under €1500, change travel types",
+        "Keep under €1,500, change travel types",
         [
             ("Greece", "2026-10-17", 299),
             ("Denmark", "2026-10-24", 339),
