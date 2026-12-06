@@ -1,12 +1,11 @@
 from datetime import date
 
 from catalog import Catalog
-from search.filters import matching_departures
-from search.ranking import match_score, sorted_order
+from search.hits import scored_hits
+from search.ranking import sorted_order
 from search.relaxation import relax, set_constraints
 from search.results import NoResults, SearchResult, TripHit
 from search.state import SearchState
-from search.text import search_terms, text_score
 
 
 def search(
@@ -45,22 +44,7 @@ def search(
 
 
 def _strict_hits(state: SearchState, catalog: Catalog, today: date) -> list[TripHit]:
-    terms = search_terms(state)
-    hits = []
-    for trip in catalog.trips:
-        departures = matching_departures(trip, state, today)
-        if not departures:
-            continue
-        trip_text_score = text_score(trip, terms)
-        if terms and not trip_text_score:
-            continue
-        hits.append(
-            TripHit(
-                trip=trip,
-                departures=tuple(departures),
-                score=match_score(trip, state, trip_text_score),
-            )
-        )
+    hits = scored_hits(state, catalog, today)
     return sorted_order(hits, state.sort)
 
 
