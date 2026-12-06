@@ -1,0 +1,21 @@
+repos:
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.6
+    hooks:
+      - id: ruff-check
+        args: [--fix]
+      - id: ruff-format
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: detect-private-key
+      - id: check-added-large-files
+  - repo: local
+    hooks:
+      - id: pytest
+        name: pytest
+        # exit 5 = no tests collected (allowed until the first tests exist)
+        entry: bash -c 'cd backend && uv run pytest -q; rc=$?; [ $rc -eq 0 ] || [ $rc -eq 5 ]'
+        language: system
+        pass_filenames: false
+        always_run: true
