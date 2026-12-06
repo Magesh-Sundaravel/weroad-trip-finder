@@ -3,8 +3,8 @@ from datetime import date
 from catalog import Catalog
 from search.filters import matching_departures
 from search.ranking import match_score, sorted_order
-from search.relaxation import relax
-from search.results import SearchResult, TripHit
+from search.relaxation import relax, set_constraints
+from search.results import NoResults, SearchResult, TripHit
 from search.state import SearchState
 from search.text import search_terms, text_score
 
@@ -27,6 +27,24 @@ def search(
     Returns:
         The result; `total` counts matching trips before the `limit` cut.
     """
+    ordered = _strict_hits(state, catalog, today)
+    alternatives = ()
+    no_results = None
+    if not ordered:
+        no_results = _travelers_cause(state, catalog, today)
+        if no_results is None:
+            alternatives = relax(state, catalog, today)
+            if not alternatives:
+                no_results = NoResults(suggest_remove=set_constraints(state))
+    return SearchResult(
+        hits=tuple(ordered[:limit]),
+        total=len(ordered),
+        alternatives=alternatives,
+        no_results=no_results,
+    )
+
+
+def _strict_hits(state: SearchState, catalog: Catalog, today: date) -> list[TripHit]:
     terms = search_terms(state)
     hits = []
     for trip in catalog.trips:
@@ -43,8 +61,17 @@ def search(
                 score=match_score(trip, state, trip_text_score),
             )
         )
-    ordered = sorted_order(hits, state.sort)
-    alternatives = () if ordered else relax(state, catalog, today)
-    return SearchResult(
-        hits=tuple(ordered[:limit]), total=len(ordered), alternatives=alternatives
-    )
+    return sorted_order(hits, state.sort)
+
+
+def _travelers_cause(
+    state: SearchState, catalog: Catalog, today: date
+) -> NoResults | None:
+    """Name `travelers` as the cause when the strict search is non-empty without it."""
+    if state.travelers is None:
+        return None
+    hits = _strict_hits(state.model_copy(update={"travelers": None}), catalog, today)
+    if not hits:
+        return None
+    seats = max(d.seats_left for h in hits for d in h.departures)
+    return NoResults(blocked_by="travelers", max_seats=seats)

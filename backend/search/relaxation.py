@@ -4,6 +4,7 @@ from datetime import date
 
 from catalog import Catalog, Departure, Trip
 from search.filters import matching_departures
+from search.ranking import match_score, sorted_order
 from search.results import Alternative, Constraint, TripHit
 from search.state import SearchState
 from search.text import search_terms, text_score
@@ -18,14 +19,15 @@ _Distance = Callable[[Trip, Departure, SearchState], int]
 class _Candidate:
     """A relaxable constraint: how to drop it, name it and rank its alternative.
 
-    `drop` is None until the candidate is relaxable (it still counts as kept).
+    `drop` is the state fields to clear, or a function building them from the
+    state and catalog (returning None when the candidate cannot be relaxed).
     `distance` is set for candidates that define their own ranking (lower is
     nearer to the dropped constraint); such rankings ignore `sort`.
     """
 
     constraint: Constraint
     name: str
-    drop: dict[str, object] | None
+    drop: dict[str, object] | Callable[[SearchState, Catalog], dict | None]
     is_set: Callable[[SearchState], bool]
     value: Callable[[SearchState], str]
     distance: _Distance | None = None
@@ -76,9 +78,20 @@ def _duration_value(s: SearchState) -> str:
     return f"up to {s.max_days} days"
 
 
+def _drop_destination(state: SearchState, catalog: Catalog) -> dict | None:
+    """Clear destinations but keep their continents (within any continent filter)."""
+    continents = {
+        t.continent for t in catalog.trips if t.destination in state.destinations
+    }
+    if state.continents:
+        continents &= set(state.continents)
+    if not continents:
+        return None
+    return {"destinations": [], "continents": sorted(continents)}
+
+
 # Priority order (ADR-0004), all 7 constraints so `kept` and labels are complete.
-# Ticket #14 gives the last four a `drop` (and no `distance`: they rank by
-# `sort`/default).
+# The last four have no `distance`: they rank by `sort`/default.
 _CANDIDATES: tuple[_Candidate, ...] = (
     _Candidate(
         Constraint.DATES,
@@ -105,26 +118,30 @@ _CANDIDATES: tuple[_Candidate, ...] = (
         _days_distance,
     ),
     _Candidate(
-        Constraint.TEXT, "text", None, lambda s: bool(s.text), lambda s: str(s.text)
+        Constraint.TEXT,
+        "text",
+        {"text": None, "text_synonyms": []},
+        lambda s: bool(s.text),
+        lambda s: str(s.text),
     ),
     _Candidate(
         Constraint.TRAVEL_TYPES,
         "travel types",
-        None,
+        {"travel_types": []},
         lambda s: bool(s.travel_types),
         lambda s: " or ".join(s.travel_types),
     ),
     _Candidate(
         Constraint.DESTINATION,
         "destination",
-        None,
+        _drop_destination,
         lambda s: bool(s.destinations),
         lambda s: " or ".join(s.destinations),
     ),
     _Candidate(
         Constraint.CONTINENT,
         "continent",
-        None,
+        {"continents": []},
         lambda s: bool(s.continents),
         lambda s: " or ".join(s.continents),
     ),
@@ -145,9 +162,17 @@ def _ranked_hits(
     catalog: Catalog,
     today: date,
 ) -> list[TripHit]:
-    distance = candidate.distance
-    assert distance is not None  # candidates without own ranking arrive with #14
     terms = search_terms(relaxed)
+    distance = candidate.distance
+    if distance is None:
+        hits = []
+        for trip in catalog.trips:
+            deps = matching_departures(trip, relaxed, today)
+            trip_text = text_score(trip, terms)
+            if deps and not (terms and not trip_text):
+                score = match_score(trip, relaxed, trip_text)
+                hits.append(TripHit(trip=trip, departures=tuple(deps), score=score))
+        return sorted_order(hits, state.sort)
     scored = []
     for trip in catalog.trips:
         deps = matching_departures(trip, relaxed, today)
@@ -165,7 +190,9 @@ def relax(state: SearchState, catalog: Catalog, today: date) -> tuple[Alternativ
     """Return up to 2 alternatives, each dropping exactly one constraint.
 
     Call only when the strict search is empty. Candidates run in priority
-    order; unset ones are skipped; the first 2 with results are returned. Rule 1
+    order; unset ones are skipped; a candidate with no results, or whose full
+    set of trip ids equals an already kept alternative's, is skipped; the first
+    2 kept are returned. Rule 1
     and every non-relaxable field stay applied, because the relaxed state only
     clears the candidate's own fields.
 
@@ -179,13 +206,18 @@ def relax(state: SearchState, catalog: Catalog, today: date) -> tuple[Alternativ
     """
     active = [c for c in _CANDIDATES if c.is_set(state)]
     alternatives: list[Alternative] = []
+    seen: set[frozenset[int]] = set()
     for candidate in active:
-        if candidate.drop is None:
+        drop = candidate.drop
+        update = drop(state, catalog) if callable(drop) else drop
+        if update is None:
             continue
-        relaxed = state.model_copy(update=candidate.drop)
+        relaxed = state.model_copy(update=update)
         hits = _ranked_hits(candidate, relaxed, state, catalog, today)
-        if not hits:
+        trip_ids = frozenset(h.trip.id for h in hits)
+        if not hits or trip_ids in seen:
             continue
+        seen.add(trip_ids)
         kept = [c for c in active if c is not candidate]
         alternatives.append(
             Alternative(
@@ -198,3 +230,29 @@ def relax(state: SearchState, catalog: Catalog, today: date) -> tuple[Alternativ
         if len(alternatives) == MAX_ALTERNATIVES:
             break
     return tuple(alternatives)
+
+
+def set_constraints(state: SearchState) -> tuple[str, ...]:
+    """Return every set constraint a user could remove, in suggestion order.
+
+    Relaxable constraints in priority order, then age, max_physical,
+    confirmed_only and private_room.
+
+    Args:
+        state: The search state.
+
+    Returns:
+        Constraint names.
+    """
+    relaxable = [str(c.constraint) for c in _CANDIDATES if c.is_set(state)]
+    others = [
+        name
+        for name, is_set in (
+            ("age", state.age is not None),
+            ("max_physical", state.max_physical is not None),
+            ("confirmed_only", bool(state.confirmed_only)),
+            ("private_room", bool(state.private_room)),
+        )
+        if is_set
+    ]
+    return tuple(relaxable + others)
