@@ -28,8 +28,8 @@ def match_score(trip: Trip, state: SearchState, text: float) -> float:
 def default_order(hits: list[TripHit]) -> list[TripHit]:
     """Order hits by match score descending, earliest matching departure, trip id.
 
-    Nested departures are ordered by start date, then id. Explicit sort builds
-    on this later.
+    Nested departures are ordered by start date, then id. `sorted_order` builds
+    the explicit sorts on this.
 
     Args:
         hits: Hits with non-empty departures.

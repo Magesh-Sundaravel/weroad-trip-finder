@@ -3,11 +3,10 @@ from dataclasses import dataclass
 from datetime import date
 
 from catalog import Catalog, Departure, Trip
-from search.filters import matching_departures
-from search.ranking import match_score, sorted_order
+from search.hits import scored_hits
+from search.ranking import sorted_order
 from search.results import Alternative, Constraint, TripHit
 from search.state import SearchState
-from search.text import search_terms, text_score
 
 MAX_ALTERNATIVES = 2
 HITS_PER_ALTERNATIVE = 3
@@ -162,24 +161,16 @@ def _ranked_hits(
     catalog: Catalog,
     today: date,
 ) -> list[TripHit]:
-    terms = search_terms(relaxed)
+    hits = scored_hits(relaxed, catalog, today)
     distance = candidate.distance
     if distance is None:
-        hits = []
-        for trip in catalog.trips:
-            deps = matching_departures(trip, relaxed, today)
-            trip_text = text_score(trip, terms)
-            if deps and not (terms and not trip_text):
-                score = match_score(trip, relaxed, trip_text)
-                hits.append(TripHit(trip=trip, departures=tuple(deps), score=score))
         return sorted_order(hits, state.sort)
     scored = []
-    for trip in catalog.trips:
-        deps = matching_departures(trip, relaxed, today)
-        if not deps or (terms and not text_score(trip, terms)):
-            continue
+    for hit in hits:
+        trip = hit.trip
         ordered = sorted(
-            deps, key=lambda d: (distance(trip, d, state), d.start_date, d.id)
+            hit.departures,
+            key=lambda d: (distance(trip, d, state), d.start_date, d.id),
         )
         key = (distance(trip, ordered[0], state), ordered[0].start_date, trip.id)
         scored.append((key, TripHit(trip=trip, departures=tuple(ordered))))
@@ -192,9 +183,8 @@ def relax(state: SearchState, catalog: Catalog, today: date) -> tuple[Alternativ
     Call only when the strict search is empty. Candidates run in priority
     order; unset ones are skipped; a candidate with no results, or whose full
     set of trip ids equals an already kept alternative's, is skipped; the first
-    2 kept are returned. Rule 1
-    and every non-relaxable field stay applied, because the relaxed state only
-    clears the candidate's own fields.
+    2 kept are returned. Rule 1 and every non-relaxable field stay applied,
+    because the relaxed state only clears the candidate's own fields.
 
     Args:
         state: The strict search state.
