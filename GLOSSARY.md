@@ -15,3 +15,11 @@ _Avoid_: fallback, suggestion, relaxed result
 **Departure**:
 One dated run of a trip, with its own dates, price, sales status and seats. Each trip has several. The source data calls it a `tour`.
 _Avoid_: tour, date, session
+
+**Relaxation**:
+Dropping one constraint of the **SearchState** and ranking the remaining trips by their distance to it, so a zero-results search can still produce an **Alternative**. One constraint at a time, never chained.
+_Avoid_: widening, loosening, fallback
+
+**Match score**:
+How well a trip fits the soft parts of a search: its text match plus how far its mood scores reach the requested minimums. Used to rank when the user set no explicit sort.
+_Avoid_: relevance, rank
