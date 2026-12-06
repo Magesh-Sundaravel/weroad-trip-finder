@@ -5,13 +5,14 @@ from search.filters import matching_departures
 from search.ranking import match_score
 from search.results import TripHit
 from search.state import SearchState
-from search.text import search_terms, text_score
+from search.text import MIN_TEXT_SCORE, search_terms, text_score
 
 
 def scored_hits(state: SearchState, catalog: Catalog, today: date) -> list[TripHit]:
     """Return unordered hits for trips with matching departures that pass the text gate.
 
-    The text gate: when `state` has search terms, a trip needs a non-zero text score.
+    The text gate: when `state` has search terms, a trip needs a text score of
+    at least `MIN_TEXT_SCORE`.
 
     Args:
         state: The search state.
@@ -28,7 +29,7 @@ def scored_hits(state: SearchState, catalog: Catalog, today: date) -> list[TripH
         if not departures:
             continue
         trip_text_score = text_score(trip, terms)
-        if terms and not trip_text_score:
+        if terms and trip_text_score < MIN_TEXT_SCORE:
             continue
         hits.append(
             TripHit(

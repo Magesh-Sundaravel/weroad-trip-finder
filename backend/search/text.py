@@ -7,11 +7,28 @@ from search.state import SearchState
 # Field weights (ADR-0003): title, short description, description, highlights.
 _WEIGHTS = (3.0, 2.0, 1.0, 1.0)
 
+# A trip is a text match only at or above this score (ADR-0003 amendment).
+MIN_TEXT_SCORE = 0.5
+
 
 def _tokenize(text: str) -> list[str]:
     folded = unicodedata.normalize("NFKD", text.lower())
     stripped = "".join(c for c in folded if not unicodedata.combining(c))
     return re.findall(r"[a-z0-9]+", stripped)
+
+
+def _stem(word: str) -> str:
+    """Strip a plural or verb ending so "cooking" and "classes" meet "cook", "class"."""
+    for suffix in ("ing", "ed", "es", "s"):
+        stem = word[: -len(suffix)]
+        if not word.endswith(suffix) or len(stem) < 3:
+            continue
+        if suffix == "es" and not stem.endswith(("ss", "ch", "sh", "x")):
+            continue
+        if suffix == "s" and stem.endswith("s"):
+            continue
+        return stem
+    return word
 
 
 def search_terms(state: SearchState) -> tuple[str, ...]:
@@ -32,7 +49,7 @@ def search_terms(state: SearchState) -> tuple[str, ...]:
 def _fields(trip: Trip) -> tuple[list[str], ...]:
     highlights = [h for day in trip.itinerary for h in day.highlights]
     return tuple(
-        _tokenize(" ".join(parts))
+        [_stem(w) for w in _tokenize(" ".join(parts))]
         for parts in (
             [trip.title],
             [trip.short_description or ""],
@@ -45,8 +62,8 @@ def _fields(trip: Trip) -> tuple[list[str], ...]:
 def text_score(trip: Trip, terms: tuple[str, ...]) -> float:
     """Score `trip` against `terms`; 0.0 means no term matches any field.
 
-    A term matches a word when the word starts with it. The score is the sum
-    over fields of weight x (distinct terms matched / total terms).
+    A term matches a word when both have the same stem (see `_stem`). The
+    score is the sum over fields of weight x (terms matched / total terms).
 
     Args:
         trip: The trip to score.
@@ -58,7 +75,8 @@ def text_score(trip: Trip, terms: tuple[str, ...]) -> float:
     if not terms:
         return 0.0
     score = 0.0
+    stems = [_stem(t) for t in terms]
     for weight, words in zip(_WEIGHTS, _fields(trip), strict=True):
-        matched = sum(any(w.startswith(t) for w in words) for t in terms)
+        matched = sum(any(w == stem for w in words) for stem in stems)
         score += weight * matched / len(terms)
     return score

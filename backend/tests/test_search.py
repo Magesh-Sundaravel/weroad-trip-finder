@@ -687,6 +687,27 @@ def test_text_matches_word_prefix_not_substring():
     assert hit_ids(run(cat, text="cook")) == [1]
 
 
+def test_text_matches_inflections_not_other_words():
+    cat = catalog_of(
+        trip(1, [dep("a")], description="Cooking classes"),
+        trip(2, [dep("b")], description="A classic tour"),
+    )
+    assert hit_ids(run(cat, text="class")) == [1]
+    assert hit_ids(run(cat, text="cook")) == [1]
+
+
+def test_weak_single_term_match_is_not_a_text_match():
+    cat = catalog_of(
+        trip(1, [dep("a")], description="Cooking lesson"),
+        trip(2, [dep("b")], description="Let us show you around"),
+    )
+    # 4 terms: a description-only hit on one term scores 0.25, under the minimum.
+    state = {"text": "cooking class", "text_synonyms": ["cooking", "cook", "show"]}
+    assert hit_ids(run(cat, **state)) == [1]
+    # A single-term query is not diluted: the same weak-field hit still counts.
+    assert hit_ids(run(cat, text="show")) == [2]
+
+
 def test_text_ignores_case_and_accents():
     cat = catalog_of(trip(1, [dep("a")], title="Café de Paris"))
     assert hit_ids(run(cat, text="CAFE")) == [1]
