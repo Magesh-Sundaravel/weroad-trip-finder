@@ -2,7 +2,7 @@ from datetime import date
 
 from catalog import Catalog
 from search.filters import matching_departures
-from search.ranking import default_order
+from search.ranking import sorted_order
 from search.results import SearchResult, TripHit
 from search.state import SearchState
 
@@ -30,5 +30,5 @@ def search(
         departures = matching_departures(trip, state, today)
         if departures:
             hits.append(TripHit(trip=trip, departures=tuple(departures)))
-    ordered = default_order(hits)
+    ordered = sorted_order(hits, state.sort)
     return SearchResult(hits=tuple(ordered[:limit]), total=len(ordered))
