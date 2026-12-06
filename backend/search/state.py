@@ -4,7 +4,7 @@ from typing import Self
 
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, model_validator
 
-from catalog import PhysicalRating, get_catalog
+from catalog import Catalog, PhysicalRating
 
 
 class DateMode(StrEnum):
@@ -91,7 +91,18 @@ class SearchState(BaseModel):
             and self.min_price > self.max_price
         ):
             raise ValueError("min_price must not exceed max_price")
-        trips = get_catalog().trips
+        return self
+
+    def check_against(self, catalog: Catalog) -> None:
+        """Reject destinations, continents, travel types and moods not in `catalog`.
+
+        Args:
+            catalog: The catalog whose values are valid.
+
+        Raises:
+            ValueError: A value is unknown; the message lists the valid options.
+        """
+        trips = catalog.trips
         _check_known("destination", self.destinations, {t.destination for t in trips})
         _check_known("continent", self.continents, {t.continent for t in trips})
         _check_known(
@@ -100,4 +111,3 @@ class SearchState(BaseModel):
             {tt for t in trips for tt in t.travel_types},
         )
         _check_known("mood", list(self.moods), {m for t in trips for m in t.moods})
-        return self

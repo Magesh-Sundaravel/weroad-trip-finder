@@ -3,7 +3,9 @@ from datetime import date
 import pytest
 from pydantic import ValidationError
 
-from search import SearchState
+from catalog import load_catalog
+from config import REPO_ROOT
+from search import SearchState, search
 
 UNSET_SCALARS = (
     "text",
@@ -64,11 +66,6 @@ def test_valid_states(kwargs):
         {"min_days": 6, "max_days": 5},
         {"min_price": 901, "max_price": 900},
         {"travelers": 0},
-        {"destinations": ["Atlantis"]},
-        {"destinations": ["Japan", "Atlantis"]},
-        {"continents": ["Antarctica"]},
-        {"travel_types": ["Skydiving"]},
-        {"moods": {"romance": 3}},
         {"date_mode": "approx"},
         {"sort": "popularity"},
         {"age": "25-35"},
@@ -77,6 +74,46 @@ def test_valid_states(kwargs):
 def test_rejected_states(kwargs):
     with pytest.raises(ValidationError):
         SearchState(**kwargs)
+
+
+UNKNOWN_VALUES = [
+    ({"destinations": ["Atlantis"]}, "destination: Atlantis"),
+    ({"destinations": ["Japan", "Atlantis"]}, "destination: Atlantis"),
+    ({"continents": ["Antarctica"]}, "continent: Antarctica"),
+    ({"travel_types": ["Skydiving"]}, "travel type: Skydiving"),
+    ({"moods": {"romance": 3}}, "mood: romance"),
+]
+
+
+def test_construction_does_no_catalog_lookup(monkeypatch):
+    def boom():
+        raise AssertionError("get_catalog called")
+
+    monkeypatch.setattr("catalog.get_catalog", boom)
+    monkeypatch.setattr("search.state.get_catalog", boom, raising=False)
+    SearchState(destinations=["Atlantis"])
+
+
+@pytest.mark.parametrize(("kwargs", "message"), UNKNOWN_VALUES)
+def test_check_against_rejects_unknown_values(kwargs, message):
+    catalog = load_catalog(REPO_ROOT / "data")
+    with pytest.raises(ValueError, match=message) as error:
+        SearchState(**kwargs).check_against(catalog)
+    assert "Valid:" in str(error.value)
+
+
+@pytest.mark.parametrize(("kwargs", "message"), UNKNOWN_VALUES)
+def test_search_rejects_unknown_values(kwargs, message):
+    catalog = load_catalog(REPO_ROOT / "data")
+    with pytest.raises(ValueError, match=message):
+        search(SearchState(**kwargs), catalog, date(2026, 10, 16))
+
+
+def test_check_against_accepts_known_values():
+    catalog = load_catalog(REPO_ROOT / "data")
+    SearchState(
+        destinations=["Japan"], continents=["Asia"], travel_types=["Safari"]
+    ).check_against(catalog)
 
 
 def test_text_synonyms_not_shared_between_instances():
