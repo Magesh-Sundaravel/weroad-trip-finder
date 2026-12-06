@@ -2,9 +2,10 @@ from datetime import date
 
 from catalog import Catalog
 from search.filters import matching_departures
-from search.ranking import default_order
+from search.ranking import default_order, match_score
 from search.results import SearchResult, TripHit
 from search.state import SearchState
+from search.text import search_terms, text_score
 
 
 def search(
@@ -25,10 +26,21 @@ def search(
     Returns:
         The result; `total` counts matching trips before the `limit` cut.
     """
+    terms = search_terms(state)
     hits = []
     for trip in catalog.trips:
         departures = matching_departures(trip, state, today)
-        if departures:
-            hits.append(TripHit(trip=trip, departures=tuple(departures)))
+        if not departures:
+            continue
+        trip_text_score = text_score(trip, terms)
+        if terms and not trip_text_score:
+            continue
+        hits.append(
+            TripHit(
+                trip=trip,
+                departures=tuple(departures),
+                score=match_score(trip, state, trip_text_score),
+            )
+        )
     ordered = default_order(hits)
     return SearchResult(hits=tuple(ordered[:limit]), total=len(ordered))

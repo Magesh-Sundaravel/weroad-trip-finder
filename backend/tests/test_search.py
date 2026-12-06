@@ -260,3 +260,106 @@ def test_real_data_continent_includes_trips_filled_from_the_map():
     }
     assert asia_filled
     assert asia_filled <= {h.trip.id for h in result.hits}
+
+
+def test_text_matches_word_prefix_not_substring():
+    cat = catalog_of(
+        trip(1, [dep("a")], description="A cooking lesson"),
+        trip(2, [dep("b")], description="Check Facebook for photos"),
+    )
+    assert hit_ids(run(cat, text="cook")) == [1]
+
+
+def test_text_ignores_case_and_accents():
+    cat = catalog_of(trip(1, [dep("a")], title="Café de Paris"))
+    assert hit_ids(run(cat, text="CAFE")) == [1]
+
+
+def test_synonyms_match_like_phrase_terms():
+    cat = catalog_of(
+        trip(1, [dep("a")], description="A cooking lesson"),
+        trip(2, [dep("b")]),
+    )
+    assert hit_ids(run(cat, text="class", text_synonyms=["Cooking"])) == [1]
+
+
+@pytest.mark.parametrize("field", ["title", "shortDescription", "description"])
+def test_text_matches_each_descriptive_field(field):
+    cat = catalog_of(trip(1, [dep("a")]), trip(2, [dep("b")], **{field: "Tango"}))
+    assert hit_ids(run(cat, text="tango")) == [2]
+
+
+def test_text_matches_highlights_but_not_day_titles():
+    in_highlights = [{"day": 1, "title": "Arrival", "highlights": ["Tango night"]}]
+    in_day_title = [{"day": 1, "title": "Tango night", "highlights": []}]
+    cat = catalog_of(
+        trip(1, [dep("a")], itinerary=in_highlights),
+        trip(2, [dep("b")], itinerary=in_day_title),
+    )
+    assert hit_ids(run(cat, text="tango")) == [1]
+
+
+def test_title_match_outranks_highlights_only_match():
+    cat = catalog_of(
+        trip(
+            1,
+            [dep("a", start="2026-11-01")],
+            itinerary=[{"day": 1, "title": "x", "highlights": ["Cooking class"]}],
+        ),
+        trip(2, [dep("b", start="2026-12-01")], title="Cooking class in Bali"),
+    )
+    assert hit_ids(run(cat, text="cooking")) == [2, 1]
+
+
+def test_text_score_is_weighted_share_of_terms_matched():
+    cat = catalog_of(trip(1, [dep("a")], title="Tango Paris", description="tango"))
+    # title: 3 * 1/2 ; description: 1 * 1/2
+    [hit] = run(cat, text="tango milonga").hits
+    assert hit.score == pytest.approx(2.0)
+
+
+def test_moods_never_filter_but_meeting_minimum_ranks_higher():
+    cat = catalog_of(
+        trip(1, [dep("a", start="2026-11-01")], moods={"party": 10}),
+        trip(2, [dep("b", start="2026-12-01")], moods={"party": 40}),
+    )
+    result = run(cat, moods={"party": 40})
+    assert hit_ids(result) == [2, 1]
+    assert [h.score for h in result.hits] == pytest.approx([1.0, 0.25])
+
+
+def test_mood_fit_is_averaged_over_requested_moods():
+    cat = catalog_of(trip(1, [dep("a")], moods={"party": 40, "relax": 0}))
+    [hit] = run(cat, moods={"party": 40, "relax": 40}).hits
+    assert hit.score == pytest.approx(0.5)
+
+
+def test_match_score_is_text_plus_mood_fit():
+    cat = catalog_of(trip(1, [dep("a")], title="Tango", moods={"party": 40}))
+    [hit] = run(cat, text="tango", moods={"party": 40}).hits
+    assert hit.score == pytest.approx(4.0)
+
+
+def test_no_text_no_moods_scores_zero_and_orders_by_date_then_id():
+    cat = catalog_of(
+        trip(2, [dep("b", start="2026-11-01")]),
+        trip(1, [dep("a", start="2026-11-01")]),
+        trip(3, [dep("c", start="2026-10-20")]),
+    )
+    result = run(cat)
+    assert hit_ids(result) == [3, 1, 2]
+    assert {h.score for h in result.hits} == {0.0}
+
+
+def test_real_data_cooking_class_ranks_bali_before_costa_rica():
+    cat = load_catalog(REAL_DATA)
+    result = search(
+        SearchState(text="cooking class", text_synonyms=["cooking", "cook", "show"]),
+        cat,
+        TODAY,
+        limit=50,
+    )
+    titles = [h.trip.title for h in result.hits]
+    bali = next(i for i, t in enumerate(titles) if t.startswith("Bali"))
+    costa_rica = next(i for i, t in enumerate(titles) if t.startswith("Costa Rica"))
+    assert bali < costa_rica
