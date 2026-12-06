@@ -109,9 +109,59 @@ def test_maps_json_shape_to_models(tmp_path: Path) -> None:
     assert catalog.faqs[0].destination == "Italy"
 
 
-def test_continent_stays_as_in_file(tmp_path: Path) -> None:
-    catalog = load_catalog(_write(tmp_path, [_trip(continent=None)]))
-    assert catalog.trips[0].continent is None
+def _raw_real_trips() -> list[dict]:
+    return json.loads((REAL_DATA / "trips.json").read_text())["travels"]
+
+
+def test_real_data_every_trip_has_a_continent() -> None:
+    catalog = load_catalog(REAL_DATA)
+
+    assert all(t.continent for t in catalog.trips)
+    assert {t.destination for t in catalog.trips} >= {"Thailand", "Egypt"}
+    by_dest = {t.destination: t.continent for t in catalog.trips}
+    assert by_dest["Thailand"] == "Asia"
+    assert by_dest["Egypt"] == "Africa"
+    assert by_dest["Turkey"] == "Europe"
+    assert by_dest["Dominican Republic"] == "America"
+
+
+def test_real_data_null_continents_are_filled_and_existing_kept() -> None:
+    raw = {t["id"]: t["continent"] for t in _raw_real_trips()}
+    catalog = load_catalog(REAL_DATA)
+
+    assert sum(c is None for c in raw.values()) == 15
+    for trip in catalog.trips:
+        if raw[trip.id] is not None:
+            assert trip.continent == raw[trip.id]
+
+
+def test_map_agrees_with_every_continent_in_the_file(tmp_path: Path) -> None:
+    trips = _raw_real_trips()
+    expected = {t["id"]: t["continent"] for t in trips if t["continent"]}
+    assert len(expected) == 35
+    stripped = [t | {"continent": None} for t in trips]
+
+    catalog = load_catalog(_write(tmp_path, stripped))
+
+    assert {t.id: t.continent for t in catalog.trips if t.id in expected} == expected
+
+
+def test_continent_in_file_is_not_overridden(tmp_path: Path) -> None:
+    catalog = load_catalog(_write(tmp_path, [_trip(continent="Asia")]))
+    assert catalog.trips[0].continent == "Asia"
+
+
+def test_null_continent_is_filled_from_destination(tmp_path: Path) -> None:
+    catalog = load_catalog(
+        _write(tmp_path, [_trip(destination="Thailand", continent=None)])
+    )
+    assert catalog.trips[0].continent == "Asia"
+
+
+def test_unmapped_destination_raises_catalog_error(tmp_path: Path) -> None:
+    data = _write(tmp_path, [_trip(destination="Atlantis", continent=None)])
+    with pytest.raises(CatalogError, match="Atlantis"):
+        load_catalog(data)
 
 
 def test_lookups_by_trip_id_and_departure_id(tmp_path: Path) -> None:

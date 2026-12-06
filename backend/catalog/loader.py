@@ -5,6 +5,7 @@ from pathlib import Path
 from config import get_settings
 from pydantic import BaseModel, ConfigDict, TypeAdapter, ValidationError
 
+from catalog.continents import CONTINENT_BY_DESTINATION
 from catalog.models import Departure, Faq, Trip
 
 
@@ -58,6 +59,21 @@ def _parse[T](model: type[T], items: list[object], path: Path) -> tuple[T, ...]:
         raise CatalogError(f"Invalid data in {path}: {exc}") from exc
 
 
+def _fill_continents(items: list[object], path: Path) -> list[object]:
+    """Fill null continents from the destination map; keep the file's own value."""
+    filled: list[object] = []
+    for item in items:
+        if isinstance(item, dict) and item.get("continent") is None:
+            destination = item.get("destination")
+            if destination not in CONTINENT_BY_DESTINATION:
+                raise CatalogError(
+                    f"No continent for destination {destination!r} in {path}"
+                )
+            item = item | {"continent": CONTINENT_BY_DESTINATION[destination]}
+        filled.append(item)
+    return filled
+
+
 def _check_trips(trips: tuple[Trip, ...]) -> None:
     seen: set[str] = set()
     for trip in trips:
@@ -92,11 +108,13 @@ def load_catalog(data_dir: Path) -> Catalog:
     Raises:
         CatalogError: If a file is unreadable, a value is invalid, a departure
             id is duplicated, a departure's length differs from the trip's
-            `numberOfDays`, or `seats_left` is negative.
+            `numberOfDays`, `seats_left` is negative, or a trip with a null
+            continent has a destination missing from the continent map.
     """
     trips_path = data_dir / "trips.json"
     faqs_path = data_dir / "faqs.json"
-    trips = _parse(Trip, _read_array(trips_path, "travels"), trips_path)
+    raw_trips = _fill_continents(_read_array(trips_path, "travels"), trips_path)
+    trips = _parse(Trip, raw_trips, trips_path)
     faqs = _parse(Faq, _read_array(faqs_path, "faqs"), faqs_path)
     _check_trips(trips)
     return Catalog(trips=trips, faqs=faqs)

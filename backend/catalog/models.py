@@ -85,8 +85,7 @@ class Trip(_CatalogModel):
     url: str
     title: str
     destination: str
-    # Optional until the continent map fills the nulls (#5), then required str.
-    continent: str | None = None
+    continent: str
     destination_label: str
     number_of_days: int
     starting_place: str
