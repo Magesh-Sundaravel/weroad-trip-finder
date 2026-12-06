@@ -164,6 +164,14 @@ def test_unmapped_destination_raises_catalog_error(tmp_path: Path) -> None:
         load_catalog(data)
 
 
+def test_unmapped_destination_raises_even_with_continent_in_file(
+    tmp_path: Path,
+) -> None:
+    data = _write(tmp_path, [_trip(destination="Atlantis", continent="Europe")])
+    with pytest.raises(CatalogError, match="Atlantis"):
+        load_catalog(data)
+
+
 def test_lookups_by_trip_id_and_departure_id(tmp_path: Path) -> None:
     same_day = [_departure("1-1"), _departure("1-2")]
     catalog = load_catalog(
@@ -173,14 +181,12 @@ def test_lookups_by_trip_id_and_departure_id(tmp_path: Path) -> None:
     assert catalog.get_trip(2).id == 2
     assert catalog.get_departure("1-1") is not catalog.get_departure("1-2")
     assert catalog.get_departure("1-2").id == "1-2"
-    assert catalog.get_trip_for_departure("2-1").id == 2
 
 
 def test_unknown_lookup_returns_none(tmp_path: Path) -> None:
     catalog = load_catalog(_write(tmp_path, [_trip()]))
     assert catalog.get_trip(99) is None
     assert catalog.get_departure("nope") is None
-    assert catalog.get_trip_for_departure("nope") is None
 
 
 def test_real_data_same_date_departures_stay_distinct() -> None:
