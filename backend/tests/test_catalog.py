@@ -2,6 +2,7 @@ import json
 from pathlib import Path
 
 import pytest
+
 from catalog import CatalogError, get_catalog, load_catalog
 from catalog.models import PhysicalRating, SalesStatus
 from config import REPO_ROOT, get_settings

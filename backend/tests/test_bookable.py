@@ -1,6 +1,7 @@
 from datetime import date, timedelta
 
 import pytest
+
 from catalog import SalesStatus, get_catalog
 from catalog.bookable import bookable_departures, is_bookable
 from catalog.models import Departure

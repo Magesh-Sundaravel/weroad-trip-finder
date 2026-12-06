@@ -2,11 +2,11 @@ import json
 from functools import lru_cache
 from pathlib import Path
 
-from config import get_settings
 from pydantic import BaseModel, ConfigDict, TypeAdapter, ValidationError
 
 from catalog.continents import CONTINENT_BY_DESTINATION
 from catalog.models import Departure, Faq, Trip
+from config import get_settings
 
 
 class CatalogError(Exception):
