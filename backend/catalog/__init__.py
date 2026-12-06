@@ -1,3 +1,4 @@
+from catalog.bookable import bookable_departures, is_bookable
 from catalog.loader import Catalog, CatalogError, get_catalog, load_catalog
 from catalog.models import (
     Departure,
@@ -21,6 +22,8 @@ __all__ = [
     "Rating",
     "SalesStatus",
     "Trip",
+    "bookable_departures",
     "get_catalog",
+    "is_bookable",
     "load_catalog",
 ]
