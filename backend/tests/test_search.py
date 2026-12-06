@@ -1,0 +1,262 @@
+import json
+from datetime import date
+
+import pytest
+
+from catalog import Catalog, Trip, load_catalog
+from config import REPO_ROOT
+from search import SearchState, search
+
+TODAY = date(2026, 10, 16)
+REAL_DATA = REPO_ROOT / "data"
+
+
+def dep(id_: str, start: str = "2026-11-10", days: int = 5, **overrides: object):
+    start_date = date.fromisoformat(start)
+    base = {
+        "id": id_,
+        "startingDate": start,
+        "endingDate": date.fromordinal(start_date.toordinal() + days - 1).isoformat(),
+        "priceEur": 1000,
+        "basePriceEur": None,
+        "salesStatus": "CONFIRMED",
+        "isConfirmed": True,
+        "maxPax": 12,
+        "seatsLeft": 5,
+        "paxBooked": 7,
+        "privateRoomBookable": True,
+        "isWomenOnly": False,
+        "ageBand": "25-35",
+    }
+    return base | overrides
+
+
+def trip(id_: int, departures: list[dict], **overrides: object) -> dict:
+    base = {
+        "id": id_,
+        "slug": f"trip-{id_}",
+        "url": f"https://example.com/trip-{id_}",
+        "title": f"Trip {id_}",
+        "destination": "Italy",
+        "continent": "Europe",
+        "destinationLabel": "Naples",
+        "numberOfDays": 5,
+        "startingPlace": "Naples",
+        "endingPlace": "Naples",
+        "travelStyle": "Classic",
+        "travelTypes": ["City Escape"],
+        "moods": {"party": 30},
+        "physicalRating": "LOW",
+        "description": "Desc",
+        "itinerary": [{"day": 1, "title": "Welcome", "highlights": []}],
+        "tours": departures,
+    }
+    return base | overrides
+
+
+def catalog_of(*trips: dict) -> Catalog:
+    return Catalog(trips=tuple(Trip.model_validate(t) for t in trips), faqs=())
+
+
+def run(catalog: Catalog, **state: object):
+    return search(SearchState(**state), catalog, TODAY)
+
+
+def hit_ids(result) -> list[int]:
+    return [h.trip.id for h in result.hits]
+
+
+def dep_ids(result) -> list[str]:
+    return [d.id for h in result.hits for d in h.departures]
+
+
+@pytest.mark.parametrize("status", ["SOLD_OUT", "NOT_AVAILABLE", "WAITING_LIST"])
+def test_hidden_statuses_never_appear_even_with_seats(status):
+    cat = catalog_of(trip(1, [dep("a", salesStatus=status, seatsLeft=4), dep("b")]))
+    assert dep_ids(run(cat)) == ["b"]
+
+
+def test_started_and_zero_seat_departures_never_appear():
+    cat = catalog_of(
+        trip(1, [dep("old", start="2026-10-15"), dep("full", seatsLeft=0)]),
+    )
+    result = run(cat)
+    assert result.hits == ()
+    assert result.total == 0
+    assert result.alternatives == ()
+    assert result.no_results is None
+
+
+def test_departure_starting_today_is_bookable():
+    cat = catalog_of(trip(1, [dep("a", start="2026-10-16")]))
+    assert dep_ids(run(cat)) == ["a"]
+
+
+def test_joint_filtering_needs_one_departure_with_both():
+    cat = catalog_of(
+        trip(
+            1,
+            [
+                dep("cheap-oct", start="2026-10-20", priceEur=500),
+                dep("dear-dec", start="2026-12-05", priceEur=2000),
+            ],
+        ),
+        trip(2, [dep("cheap-dec", start="2026-12-05", priceEur=500)]),
+    )
+    result = run(
+        cat, max_price=1000, date_from=date(2026, 12, 1), date_to=date(2026, 12, 31)
+    )
+    assert hit_ids(result) == [2]
+    assert dep_ids(result) == ["cheap-dec"]
+
+
+def test_fit_and_start_modes_differ_on_the_same_data():
+    cat = catalog_of(trip(1, [dep("a", start="2026-10-20", days=5)]))  # 20-24
+    window = {"date_from": date(2026, 10, 19), "date_to": date(2026, 10, 22)}
+    assert run(cat, **window).hits == ()
+    assert hit_ids(run(cat, **window, date_mode="start")) == [1]
+
+
+@pytest.mark.parametrize("mode", ["fit", "start"])
+def test_one_sided_windows(mode):
+    cat = catalog_of(trip(1, [dep("a", start="2026-10-20", days=5)]))
+    assert hit_ids(run(cat, date_from=date(2026, 10, 20), date_mode=mode)) == [1]
+    assert run(cat, date_from=date(2026, 10, 21), date_mode=mode).hits == ()
+    assert hit_ids(run(cat, date_to=date(2026, 10, 24), date_mode=mode)) == [1]
+    assert run(cat, date_to=date(2026, 10, 19), date_mode=mode).hits == ()
+
+
+@pytest.mark.parametrize(
+    ("age", "matching"),
+    [(25, {"a", "b", "c"}), (22, {"a"}), (50, set())],
+)
+def test_age_boundaries(age, matching):
+    cat = catalog_of(
+        trip(
+            1,
+            [
+                dep("a", ageBand="18-25"),
+                dep("b", ageBand="25-35"),
+                dep("c", ageBand="25-49"),
+            ],
+        )
+    )
+    assert set(dep_ids(run(cat, age=age))) == matching
+
+
+def test_travelers_is_strict_on_seats_left():
+    cat = catalog_of(
+        trip(
+            1, [dep("a", seatsLeft=2, salesStatus="ALMOST_FULL"), dep("b", seatsLeft=3)]
+        )
+    )
+    assert dep_ids(run(cat, travelers=3)) == ["b"]
+    assert run(cat, travelers=4).hits == ()
+
+
+def test_duration_filters_on_trip_days():
+    cat = catalog_of(
+        trip(1, [dep("a", days=3)], numberOfDays=3),
+        trip(2, [dep("b", days=8)], numberOfDays=8),
+        trip(3, [dep("c", days=15)], numberOfDays=15),
+    )
+    assert hit_ids(run(cat, min_days=5, max_days=10)) == [2]
+    assert hit_ids(run(cat, min_days=8)) == [2, 3]
+
+
+def test_price_filters_departure_price_inclusive():
+    cat = catalog_of(
+        trip(
+            1,
+            [dep("a", priceEur=500), dep("b", priceEur=1000), dep("c", priceEur=1500)],
+        )
+    )
+    assert dep_ids(run(cat, min_price=500, max_price=1000)) == ["a", "b"]
+
+
+def test_destination_or_and_continent():
+    cat = catalog_of(
+        trip(1, [dep("a")], destination="Italy", continent="Europe"),
+        trip(2, [dep("b")], destination="Japan", continent="Asia"),
+        trip(3, [dep("c")], destination="Egypt", continent="Africa"),
+    )
+    assert hit_ids(run(cat, destinations=["Italy", "Japan"])) == [1, 2]
+    assert hit_ids(run(cat, continents=["Africa"])) == [3]
+    assert run(cat, destinations=["Italy"], continents=["Asia"]).hits == ()
+
+
+def test_travel_types_or_within_list():
+    cat = catalog_of(
+        trip(1, [dep("a")], travelTypes=["Trekking & Hiking"]),
+        trip(2, [dep("b")], travelTypes=["Safari", "Active"]),
+        trip(3, [dep("c")], travelTypes=["City Escape"]),
+    )
+    assert hit_ids(run(cat, travel_types=["Active", "Trekking & Hiking"])) == [1, 2]
+
+
+def test_max_physical_is_an_upper_bound():
+    cat = catalog_of(
+        trip(1, [dep("a")], physicalRating="LOW"),
+        trip(2, [dep("b")], physicalRating="MEDIUM"),
+        trip(3, [dep("c")], physicalRating="HIGH"),
+    )
+    assert hit_ids(run(cat, max_physical="MEDIUM")) == [1, 2]
+
+
+def test_confirmed_only_and_private_room_apply_to_the_departure():
+    cat = catalog_of(
+        trip(
+            1,
+            [
+                dep("a", isConfirmed=False, privateRoomBookable=True),
+                dep("b", isConfirmed=True, privateRoomBookable=False),
+            ],
+        )
+    )
+    assert dep_ids(run(cat, confirmed_only=True)) == ["b"]
+    assert dep_ids(run(cat, private_room=True)) == ["a"]
+    assert run(cat, confirmed_only=True, private_room=True).hits == ()
+
+
+def test_same_date_departures_both_appear_by_id():
+    cat = catalog_of(
+        trip(1, [dep("x-2", ageBand="25-49"), dep("x-1", ageBand="18-25")])
+    )
+    assert dep_ids(run(cat)) == ["x-1", "x-2"]
+
+
+def test_default_order_is_earliest_departure_then_trip_id():
+    cat = catalog_of(
+        trip(3, [dep("c", start="2026-11-01")]),
+        trip(2, [dep("b", start="2026-11-01")]),
+        trip(1, [dep("a1", start="2026-12-01"), dep("a2", start="2026-11-20")]),
+    )
+    result = run(cat)
+    assert hit_ids(result) == [2, 3, 1]
+    assert [d.id for d in result.hits[2].departures] == ["a2", "a1"]
+
+
+def test_total_is_before_limit_and_hits_are_cut():
+    cat = catalog_of(*(trip(i, [dep(f"d{i}")]) for i in range(1, 6)))
+    result = search(SearchState(), cat, TODAY, limit=2)
+    assert result.total == 5
+    assert hit_ids(result) == [1, 2]
+
+
+def test_real_data_empty_state_returns_every_trip_with_a_bookable_departure():
+    catalog = load_catalog(REAL_DATA)
+    result = search(SearchState(), catalog, TODAY, limit=100)
+    assert result.total == 50
+    assert len(result.hits) == 50
+
+
+def test_real_data_continent_includes_trips_filled_from_the_map():
+    catalog = load_catalog(REAL_DATA)
+    raw = json.loads((REAL_DATA / "trips.json").read_text())["travels"]
+    null_ids = {t["id"] for t in raw if t["continent"] is None}
+    result = search(SearchState(continents=["Asia"]), catalog, TODAY, limit=100)
+    asia_filled = {
+        t.id for t in catalog.trips if t.id in null_ids and t.continent == "Asia"
+    }
+    assert asia_filled
+    assert asia_filled <= {h.trip.id for h in result.hits}
