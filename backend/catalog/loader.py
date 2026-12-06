@@ -33,13 +33,6 @@ class Catalog(BaseModel):
                     return departure
         return None
 
-    def get_trip_for_departure(self, departure_id: str) -> Trip | None:
-        """Return the trip owning this departure id, or None."""
-        return next(
-            (t for t in self.trips if any(d.id == departure_id for d in t.departures)),
-            None,
-        )
-
 
 def _read_array(path: Path, key: str) -> list[object]:
     try:
@@ -63,13 +56,14 @@ def _fill_continents(items: list[object], path: Path) -> list[object]:
     """Fill null continents from the destination map; keep the file's own value."""
     filled: list[object] = []
     for item in items:
-        if isinstance(item, dict) and item.get("continent") is None:
+        if isinstance(item, dict):
             destination = item.get("destination")
             if destination not in CONTINENT_BY_DESTINATION:
                 raise CatalogError(
                     f"No continent for destination {destination!r} in {path}"
                 )
-            item = item | {"continent": CONTINENT_BY_DESTINATION[destination]}
+            if item.get("continent") is None:
+                item = item | {"continent": CONTINENT_BY_DESTINATION[destination]}
         filled.append(item)
     return filled
 
@@ -108,8 +102,8 @@ def load_catalog(data_dir: Path) -> Catalog:
     Raises:
         CatalogError: If a file is unreadable, a value is invalid, a departure
             id is duplicated, a departure's length differs from the trip's
-            `numberOfDays`, `seats_left` is negative, or a trip with a null
-            continent has a destination missing from the continent map.
+            `numberOfDays`, `seats_left` is negative, or a trip's
+            destination is missing from the continent map.
     """
     trips_path = data_dir / "trips.json"
     faqs_path = data_dir / "faqs.json"
