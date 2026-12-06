@@ -243,6 +243,75 @@ def test_total_is_before_limit_and_hits_are_cut():
     assert hit_ids(result) == [1, 2]
 
 
+def rated(value: float | None) -> dict:
+    return {"rating": None if value is None else {"value": value, "count": 10}}
+
+
+def sort_catalog() -> Catalog:
+    return catalog_of(
+        trip(
+            1,
+            [
+                dep("1-late-cheap", start="2026-12-01", priceEur=500),
+                dep("1-early-dear", start="2026-11-01", priceEur=900),
+            ],
+            **rated(4.0),
+        ),
+        trip(2, [dep("2a", start="2026-11-05", priceEur=700)], **rated(4.8)),
+        trip(3, [dep("3a", start="2026-11-05", priceEur=700)], **rated(4.8)),
+        trip(4, [dep("4a", start="2026-11-02", priceEur=300)], **rated(None)),
+        trip(5, [dep("5a", start="2026-11-03", priceEur=500)], **rated(3.0)),
+    )
+
+
+def test_sort_price_orders_by_cheapest_departure_with_ties_by_start_then_id():
+    result = run(sort_catalog(), sort="price")
+    assert hit_ids(result) == [
+        4,
+        1,
+        5,
+        2,
+        3,
+    ]  # 1 and 5 tie at 500; 1's earliest start is earlier
+
+
+def test_sort_date_orders_by_earliest_start_then_id():
+    assert hit_ids(run(sort_catalog(), sort="date")) == [1, 4, 5, 2, 3]
+
+
+def test_sort_rating_descending_unrated_last_ties_by_start_then_id():
+    assert hit_ids(run(sort_catalog(), sort="rating")) == [2, 3, 1, 5, 4]
+
+
+def test_rating_tie_goes_to_earliest_departure_before_id():
+    cat = catalog_of(
+        trip(1, [dep("a", start="2026-12-01")], **rated(4.0)),
+        trip(2, [dep("b", start="2026-11-01")], **rated(4.0)),
+    )
+    assert hit_ids(run(cat, sort="rating")) == [2, 1]
+
+
+def test_nested_departures_follow_sort_value():
+    cat = sort_catalog()
+    price_hit = next(h for h in run(cat, sort="price").hits if h.trip.id == 1)
+    assert [d.id for d in price_hit.departures] == ["1-late-cheap", "1-early-dear"]
+    for sort in ("date", "rating"):
+        hit = next(h for h in run(cat, sort=sort).hits if h.trip.id == 1)
+        assert [d.id for d in hit.departures] == ["1-early-dear", "1-late-cheap"]
+
+
+def test_unset_sort_keeps_default_order():
+    assert hit_ids(run(sort_catalog())) == [1, 4, 5, 2, 3]
+
+
+def test_real_data_rating_sort_puts_unrated_trips_last():
+    catalog = load_catalog(REAL_DATA)
+    result = search(SearchState(sort="rating"), catalog, TODAY, limit=100)
+    flags = [h.trip.rating is None for h in result.hits]
+    assert flags == sorted(flags)
+    assert sum(flags) == 5
+
+
 def test_real_data_empty_state_returns_every_trip_with_a_bookable_departure():
     catalog = load_catalog(REAL_DATA)
     result = search(SearchState(), catalog, TODAY, limit=100)
