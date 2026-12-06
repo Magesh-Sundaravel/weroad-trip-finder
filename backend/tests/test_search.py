@@ -5,7 +5,7 @@ import pytest
 
 from catalog import Catalog, Trip, load_catalog
 from config import REPO_ROOT
-from search import SearchState, search
+from search import NoResults, SearchState, search
 
 TODAY = date(2026, 10, 16)
 REAL_DATA = REPO_ROOT / "data"
@@ -84,7 +84,7 @@ def test_started_and_zero_seat_departures_never_appear():
     assert result.hits == ()
     assert result.total == 0
     assert result.alternatives == ()
-    assert result.no_results is None
+    assert result.no_results == NoResults()  # nothing set, so nothing to remove
 
 
 def test_departure_starting_today_is_bookable():
@@ -439,7 +439,8 @@ def test_at_most_two_alternatives_three_hits_each():
                 numberOfDays=5,
             )
             for i in range(1, 6)
-        )
+        ),
+        trip(6, [dep("y6", start="2026-12-05", priceEur=900)]),  # keeps sets distinct
     )
     result = run(cat, max_price=500, min_days=9, **DEC)  # duration also unmet
     assert result.alternatives == ()
@@ -461,7 +462,8 @@ def test_labels_with_and_without_kept_constraints():
                 dep("x", start="2026-12-20", priceEur=400),
                 dep("y", start="2026-12-05", priceEur=900),
             ],
-        )
+        ),
+        trip(2, [dep("z", start="2026-12-06", priceEur=900)]),  # distinct sets
     )
     result = run(cat, max_price=500, **DEC)
     assert [a.label for a in result.alternatives] == [
@@ -495,6 +497,186 @@ def test_sort_does_not_change_alternatives_with_own_ranking():
     sorted_ = run(cat, max_price=50, sort="date", **DEC)
     assert alt_trip_ids(plain.alternatives[0]) == [2, 1]
     assert plain.alternatives == sorted_.alternatives
+
+
+def test_text_alternative_drops_text_and_keeps_other_constraints():
+    cat = catalog_of(
+        trip(1, [dep("a")], description="Hiking only"),
+        trip(2, [dep("b")], description="Hiking", destination="Peru"),
+    )
+    result = run(cat, text="cooking", destinations=["Italy"])
+    alt = result.alternatives[0]
+    assert alt.relaxed == "text"
+    assert alt.label == "Keep Italy, change text"
+    assert alt_trip_ids(alt) == [1]
+
+
+def test_travel_types_alternative_drops_types():
+    cat = catalog_of(trip(1, [dep("a")], travelTypes=["Beach Life"]))
+    alt = run(cat, travel_types=["City Escape"]).alternatives[0]
+    assert alt.relaxed == "travel_types"
+    assert alt.label == "Change travel types"
+    assert alt_trip_ids(alt) == [1]
+
+
+def test_destination_alternative_keeps_continent_of_dropped_destinations():
+    cat = catalog_of(
+        trip(1, [dep("a", priceEur=2000)], destination="Italy"),
+        trip(2, [dep("b")], destination="Spain"),
+        trip(3, [dep("c")], destination="Peru", continent="America"),
+    )
+    result = run(cat, destinations=["Italy"], max_price=1500)
+    # budget alt runs first; destination alt is second
+    dest = next(a for a in result.alternatives if a.relaxed == "destination")
+    assert alt_trip_ids(dest) == [2]  # Spain (Europe, price ok); Peru excluded
+
+
+def test_destination_relaxation_skipped_when_continent_filter_contradicts():
+    cat = catalog_of(trip(1, [dep("a")]))  # Italy, Europe
+    result = run(cat, destinations=["Italy"], continents=["Asia"])
+    assert [a.relaxed for a in result.alternatives] == ["continent"]
+
+
+def test_continent_alternative_drops_continent_and_keeps_destination():
+    cat = catalog_of(
+        trip(1, [dep("a")], destination="Italy"),
+        trip(2, [dep("b")], destination="Peru", continent="America"),
+    )
+    result = run(cat, destinations=["Italy"], continents=["America"])
+    assert [a.relaxed for a in result.alternatives] == ["continent"]
+    assert alt_trip_ids(result.alternatives[0]) == [1]
+
+
+def test_non_distance_alternatives_use_sort_then_default_order():
+    cat = catalog_of(
+        trip(1, [dep("a", start="2026-11-10", priceEur=900)]),
+        trip(2, [dep("b", start="2026-11-20", priceEur=100)]),
+    )
+    assert alt_trip_ids(run(cat, text="zzz").alternatives[0]) == [1, 2]
+    assert alt_trip_ids(run(cat, text="zzz", sort="price").alternatives[0]) == [2, 1]
+
+
+def two_departure_trip(id_: int, y_start: str, x_price: int = 900, **kw) -> dict:
+    """x fits the dates but not the budget; y fits the budget but not the dates."""
+    return trip(
+        id_,
+        [
+            dep(f"x{id_}", start="2026-12-03", priceEur=x_price),
+            dep(f"y{id_}", start=y_start, priceEur=400),
+        ],
+        **kw,
+    )
+
+
+def test_dedup_identical_sets_yield_one_alternative_and_next_candidate_fills():
+    cat = catalog_of(
+        two_departure_trip(1, "2026-12-12"),
+        trip(2, [dep("z", start="2026-12-04", priceEur=400)], destination="Spain"),
+    )
+    result = run(cat, max_price=500, destinations=["Italy"], **DEC)
+    # dates -> {1}, budget -> {1} (skipped), destination -> {2}
+    assert [a.relaxed for a in result.alternatives] == ["dates", "destination"]
+    assert [alt_trip_ids(a) for a in result.alternatives] == [[1], [2]]
+
+
+def test_dedup_same_set_in_different_order_is_skipped():
+    cat = catalog_of(
+        two_departure_trip(1, "2026-12-12", x_price=900),  # dates 2, budget 400
+        two_departure_trip(2, "2026-12-15", x_price=600),  # dates 5, budget 100
+    )
+    result = run(cat, max_price=500, **DEC)
+    assert [a.relaxed for a in result.alternatives] == ["dates"]
+    assert alt_trip_ids(result.alternatives[0]) == [1, 2]
+
+
+def test_dedup_keeps_overlapping_sets():
+    cat = catalog_of(
+        two_departure_trip(1, "2026-12-12"),
+        trip(2, [dep("x2", start="2026-12-03", priceEur=900)]),
+    )
+    result = run(cat, max_price=500, **DEC)
+    assert [a.relaxed for a in result.alternatives] == ["dates", "budget"]
+    assert [alt_trip_ids(a) for a in result.alternatives] == [[1], [1, 2]]
+
+
+def test_candidate_without_results_does_not_count():
+    cat = catalog_of(
+        trip(1, [dep("a", start="2026-12-20")], travelTypes=["Beach Life"])
+    )
+    result = run(cat, text="zzz", travel_types=["Beach Life"], **DEC)
+    # dates drop: text still unmet -> none; text drop: dates unmet -> none
+    assert result.alternatives == ()
+    result = run(cat, travel_types=["Trekking & Hiking"], **DEC)
+    assert result.alternatives == ()
+
+
+def test_travelers_cause_returns_blocked_by_with_max_seats_and_no_alternatives():
+    cat = catalog_of(
+        trip(1, [dep("a", seatsLeft=3)]),
+        trip(2, [dep("b", seatsLeft=6), dep("c", seatsLeft=2)]),
+    )
+    result = run(cat, travelers=8)
+    assert result.hits == ()
+    assert result.alternatives == ()
+    assert result.no_results.blocked_by == "travelers"
+    assert result.no_results.max_seats == 6
+
+
+def test_travelers_check_ignores_departures_failing_other_filters():
+    cat = catalog_of(
+        trip(1, [dep("a", seatsLeft=3)], destination="Peru"),
+        trip(2, [dep("b", seatsLeft=9, salesStatus="SOLD_OUT")]),
+    )
+    result = run(cat, travelers=5, destinations=["Italy"])
+    assert result.no_results.blocked_by != "travelers"
+
+
+def test_candidates_run_with_travelers_kept_when_not_the_cause():
+    cat = catalog_of(
+        trip(1, [dep("a", seatsLeft=2, priceEur=900)]),
+        trip(2, [dep("b", seatsLeft=8, priceEur=900)]),
+    )
+    result = run(cat, travelers=5, max_price=500)
+    assert result.no_results is None
+    assert alt_trip_ids(result.alternatives[0]) == [2]
+
+
+def test_nothing_found_suggests_every_set_constraint_in_order():
+    cat = catalog_of(trip(1, [dep("a", salesStatus="SOLD_OUT")]))
+    result = run(
+        cat,
+        text="zzz",
+        max_physical="LOW",
+        age=30,
+        confirmed_only=True,
+        private_room=True,
+        max_price=500,
+        destinations=["Italy"],
+        **DEC,
+    )
+    assert result.hits == () and result.alternatives == ()
+    assert result.no_results.blocked_by is None
+    assert result.no_results.suggest_remove == (
+        "dates",
+        "budget",
+        "text",
+        "destination",
+        "age",
+        "max_physical",
+        "confirmed_only",
+        "private_room",
+    )
+
+
+def test_no_results_is_none_when_strict_search_has_results():
+    cat = catalog_of(trip(1, [dep("a")]))
+    assert run(cat).no_results is None
+
+
+def test_no_results_is_none_when_alternatives_exist():
+    cat = catalog_of(trip(1, [dep("a")]))
+    result = run(cat, text="zzz")
+    assert result.alternatives and result.no_results is None
 
 
 def test_text_matches_word_prefix_not_substring():
