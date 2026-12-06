@@ -6,6 +6,7 @@ from catalog import Catalog, Departure, Trip
 from search.filters import matching_departures
 from search.results import Alternative, Constraint, TripHit
 from search.state import SearchState
+from search.text import search_terms, text_score
 
 MAX_ALTERNATIVES = 2
 HITS_PER_ALTERNATIVE = 3
@@ -146,10 +147,11 @@ def _ranked_hits(
 ) -> list[TripHit]:
     distance = candidate.distance
     assert distance is not None  # candidates without own ranking arrive with #14
+    terms = search_terms(relaxed)
     scored = []
     for trip in catalog.trips:
         deps = matching_departures(trip, relaxed, today)
-        if not deps:
+        if not deps or (terms and not text_score(trip, terms)):
             continue
         ordered = sorted(
             deps, key=lambda d: (distance(trip, d, state), d.start_date, d.id)

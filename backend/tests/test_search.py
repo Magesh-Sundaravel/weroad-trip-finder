@@ -243,6 +243,75 @@ def test_total_is_before_limit_and_hits_are_cut():
     assert hit_ids(result) == [1, 2]
 
 
+def rated(value: float | None) -> dict:
+    return {"rating": None if value is None else {"value": value, "count": 10}}
+
+
+def sort_catalog() -> Catalog:
+    return catalog_of(
+        trip(
+            1,
+            [
+                dep("1-late-cheap", start="2026-12-01", priceEur=500),
+                dep("1-early-dear", start="2026-11-01", priceEur=900),
+            ],
+            **rated(4.0),
+        ),
+        trip(2, [dep("2a", start="2026-11-05", priceEur=700)], **rated(4.8)),
+        trip(3, [dep("3a", start="2026-11-05", priceEur=700)], **rated(4.8)),
+        trip(4, [dep("4a", start="2026-11-02", priceEur=300)], **rated(None)),
+        trip(5, [dep("5a", start="2026-11-03", priceEur=500)], **rated(3.0)),
+    )
+
+
+def test_sort_price_orders_by_cheapest_departure_with_ties_by_start_then_id():
+    result = run(sort_catalog(), sort="price")
+    assert hit_ids(result) == [
+        4,
+        1,
+        5,
+        2,
+        3,
+    ]  # 1 and 5 tie at 500; 1's earliest start is earlier
+
+
+def test_sort_date_orders_by_earliest_start_then_id():
+    assert hit_ids(run(sort_catalog(), sort="date")) == [1, 4, 5, 2, 3]
+
+
+def test_sort_rating_descending_unrated_last_ties_by_start_then_id():
+    assert hit_ids(run(sort_catalog(), sort="rating")) == [2, 3, 1, 5, 4]
+
+
+def test_rating_tie_goes_to_earliest_departure_before_id():
+    cat = catalog_of(
+        trip(1, [dep("a", start="2026-12-01")], **rated(4.0)),
+        trip(2, [dep("b", start="2026-11-01")], **rated(4.0)),
+    )
+    assert hit_ids(run(cat, sort="rating")) == [2, 1]
+
+
+def test_nested_departures_follow_sort_value():
+    cat = sort_catalog()
+    price_hit = next(h for h in run(cat, sort="price").hits if h.trip.id == 1)
+    assert [d.id for d in price_hit.departures] == ["1-late-cheap", "1-early-dear"]
+    for sort in ("date", "rating"):
+        hit = next(h for h in run(cat, sort=sort).hits if h.trip.id == 1)
+        assert [d.id for d in hit.departures] == ["1-early-dear", "1-late-cheap"]
+
+
+def test_unset_sort_keeps_default_order():
+    assert hit_ids(run(sort_catalog())) == [1, 4, 5, 2, 3]
+
+
+def test_real_data_rating_sort_puts_unrated_trips_last():
+    catalog = load_catalog(REAL_DATA)
+    result = search(SearchState(sort="rating"), catalog, TODAY, limit=100)
+    flags = [h.trip.rating is None for h in result.hits]
+    assert flags == sorted(flags)
+    assert sum(flags) == 5
+
+
 def test_real_data_empty_state_returns_every_trip_with_a_bookable_departure():
     catalog = load_catalog(REAL_DATA)
     result = search(SearchState(), catalog, TODAY, limit=100)
@@ -407,6 +476,16 @@ def test_labels_with_and_without_kept_constraints():
     )
 
 
+def test_text_still_applies_inside_a_dates_alternative():
+    cat = catalog_of(
+        trip(1, [dep("a", start="2026-12-20")], description="A cooking lesson"),
+        trip(2, [dep("b", start="2026-12-12")], description="Hiking only"),
+    )
+    alt = run(cat, text="cooking", **DEC).alternatives[0]
+    assert alt.relaxed == "dates"
+    assert alt_trip_ids(alt) == [1]
+
+
 def test_sort_does_not_change_alternatives_with_own_ranking():
     cat = catalog_of(
         trip(1, [dep("a", start="2026-12-02", priceEur=2000)]),
@@ -416,3 +495,106 @@ def test_sort_does_not_change_alternatives_with_own_ranking():
     sorted_ = run(cat, max_price=50, sort="date", **DEC)
     assert alt_trip_ids(plain.alternatives[0]) == [2, 1]
     assert plain.alternatives == sorted_.alternatives
+
+
+def test_text_matches_word_prefix_not_substring():
+    cat = catalog_of(
+        trip(1, [dep("a")], description="A cooking lesson"),
+        trip(2, [dep("b")], description="Check Facebook for photos"),
+    )
+    assert hit_ids(run(cat, text="cook")) == [1]
+
+
+def test_text_ignores_case_and_accents():
+    cat = catalog_of(trip(1, [dep("a")], title="Café de Paris"))
+    assert hit_ids(run(cat, text="CAFE")) == [1]
+
+
+def test_synonyms_match_like_phrase_terms():
+    cat = catalog_of(
+        trip(1, [dep("a")], description="A cooking lesson"),
+        trip(2, [dep("b")]),
+    )
+    assert hit_ids(run(cat, text="class", text_synonyms=["Cooking"])) == [1]
+
+
+@pytest.mark.parametrize("field", ["title", "shortDescription", "description"])
+def test_text_matches_each_descriptive_field(field):
+    cat = catalog_of(trip(1, [dep("a")]), trip(2, [dep("b")], **{field: "Tango"}))
+    assert hit_ids(run(cat, text="tango")) == [2]
+
+
+def test_text_matches_highlights_but_not_day_titles():
+    in_highlights = [{"day": 1, "title": "Arrival", "highlights": ["Tango night"]}]
+    in_day_title = [{"day": 1, "title": "Tango night", "highlights": []}]
+    cat = catalog_of(
+        trip(1, [dep("a")], itinerary=in_highlights),
+        trip(2, [dep("b")], itinerary=in_day_title),
+    )
+    assert hit_ids(run(cat, text="tango")) == [1]
+
+
+def test_title_match_outranks_highlights_only_match():
+    cat = catalog_of(
+        trip(
+            1,
+            [dep("a", start="2026-11-01")],
+            itinerary=[{"day": 1, "title": "x", "highlights": ["Cooking class"]}],
+        ),
+        trip(2, [dep("b", start="2026-12-01")], title="Cooking class in Bali"),
+    )
+    assert hit_ids(run(cat, text="cooking")) == [2, 1]
+
+
+def test_text_score_is_weighted_share_of_terms_matched():
+    cat = catalog_of(trip(1, [dep("a")], title="Tango Paris", description="tango"))
+    # title: 3 * 1/2 ; description: 1 * 1/2
+    [hit] = run(cat, text="tango milonga").hits
+    assert hit.score == pytest.approx(2.0)
+
+
+def test_moods_never_filter_but_meeting_minimum_ranks_higher():
+    cat = catalog_of(
+        trip(1, [dep("a", start="2026-11-01")], moods={"party": 10}),
+        trip(2, [dep("b", start="2026-12-01")], moods={"party": 40}),
+    )
+    result = run(cat, moods={"party": 40})
+    assert hit_ids(result) == [2, 1]
+    assert [h.score for h in result.hits] == pytest.approx([1.0, 0.25])
+
+
+def test_mood_fit_is_averaged_over_requested_moods():
+    cat = catalog_of(trip(1, [dep("a")], moods={"party": 40, "relax": 0}))
+    [hit] = run(cat, moods={"party": 40, "relax": 40}).hits
+    assert hit.score == pytest.approx(0.5)
+
+
+def test_match_score_is_text_plus_mood_fit():
+    cat = catalog_of(trip(1, [dep("a")], title="Tango", moods={"party": 40}))
+    [hit] = run(cat, text="tango", moods={"party": 40}).hits
+    assert hit.score == pytest.approx(4.0)
+
+
+def test_no_text_no_moods_scores_zero_and_orders_by_date_then_id():
+    cat = catalog_of(
+        trip(2, [dep("b", start="2026-11-01")]),
+        trip(1, [dep("a", start="2026-11-01")]),
+        trip(3, [dep("c", start="2026-10-20")]),
+    )
+    result = run(cat)
+    assert hit_ids(result) == [3, 1, 2]
+    assert {h.score for h in result.hits} == {0.0}
+
+
+def test_real_data_cooking_class_ranks_bali_before_costa_rica():
+    cat = load_catalog(REAL_DATA)
+    result = search(
+        SearchState(text="cooking class", text_synonyms=["cooking", "cook", "show"]),
+        cat,
+        TODAY,
+        limit=50,
+    )
+    titles = [h.trip.title for h in result.hits]
+    bali = next(i for i, t in enumerate(titles) if t.startswith("Bali"))
+    costa_rica = next(i for i, t in enumerate(titles) if t.startswith("Costa Rica"))
+    assert bali < costa_rica
