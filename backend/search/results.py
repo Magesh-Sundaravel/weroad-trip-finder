@@ -1,4 +1,5 @@
 from enum import StrEnum
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 
@@ -15,6 +16,22 @@ class Constraint(StrEnum):
     TRAVEL_TYPES = "travel_types"
     DESTINATION = "destination"
     CONTINENT = "continent"
+
+
+class Removable(StrEnum):
+    """A set filter a user could remove: the relaxable constraints plus the rest."""
+
+    DATES = Constraint.DATES.value
+    BUDGET = Constraint.BUDGET.value
+    DURATION = Constraint.DURATION.value
+    TEXT = Constraint.TEXT.value
+    TRAVEL_TYPES = Constraint.TRAVEL_TYPES.value
+    DESTINATION = Constraint.DESTINATION.value
+    CONTINENT = Constraint.CONTINENT.value
+    AGE = "age"
+    MAX_PHYSICAL = "max_physical"
+    CONFIRMED_ONLY = "confirmed_only"
+    PRIVATE_ROOM = "private_room"
 
 
 class _Result(BaseModel):
@@ -60,9 +77,9 @@ class NoResults(_Result):
         suggest_remove: Set constraints the user could remove.
     """
 
-    blocked_by: str | None = None
+    blocked_by: Literal["travelers"] | None = None
     max_seats: int | None = None
-    suggest_remove: tuple[str, ...] = ()
+    suggest_remove: tuple[Removable, ...] = ()
 
 
 class SearchResult(_Result):
