@@ -19,9 +19,9 @@ The LLM updates state, and code executes search.
 These are enforced in code (filters, validators, tests), never only in the prompt.
 
 1. **Only bookable departures are shown.**
-   - Shown: `PLANNED`, `ALMOST_CONFIRMED`, `CONFIRMED` or `ALMOST_FULL` with `seatsLeft > 0`, and `WAITING_LIST` (always labelled "waiting list").
-   - Never shown: `SOLD_OUT`, `NOT_AVAILABLE`, or departures starting before **Demo today**.
-2. **Zero results is never a dead end.** Constraints are relaxed in a fixed, documented order, the closest options are returned, and the user is told what was relaxed and why. Rule 1 is never relaxed.
+   - Shown: `salesStatus` not in {`SOLD_OUT`, `NOT_AVAILABLE`, `WAITING_LIST`} and `seatsLeft > 0`.
+   - Never shown: `SOLD_OUT`, `NOT_AVAILABLE`, `WAITING_LIST`, or departures starting before **Demo today**.
+2. **Zero results is never a dead end.** One constraint at a time is relaxed (never chained), in a fixed, documented order, by dropping it and ranking by distance to it. Up to 2 labelled alternatives ("Keep X, change Y") are returned; if none, the user is told and advised which filter to remove. Rule 1 is never relaxed.
 3. **Start from the current search state.** The user never repeats what they already entered on the search page.
 4. **Refinements accumulate.** "Only trips with a cooking class", then "I only have 19–24 October", applies both.
 5. **Never invent trips, prices, dates or availability.** The LLM interprets and explains; tools retrieve and filter.

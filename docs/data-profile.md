@@ -1,6 +1,6 @@
 # Data profile: `data/trips.json` and `data/faqs.json`
 
-Profiled read-only with throwaway Python. "Bookable" = product rule 1 as of Demo today (2026-10-16). Prices, dates, seats, ratings and moods are synthetic (export notes). **Each trip carries only its 10 nearest upcoming departures** (export notes), so "no departures after date X" describes this export, not what WeRoad runs.
+Profiled read-only with throwaway Python. "Bookable" = product rule 1 as of Demo today (2026-10-16): `salesStatus` not in {SOLD_OUT, NOT_AVAILABLE, WAITING_LIST} AND `seatsLeft > 0` (Decision 8, ADR-0002). Prices, dates, seats, ratings and moods are synthetic (export notes). **Each trip carries only its 10 nearest upcoming departures** (export notes), so "no departures after date X" describes this export, not what WeRoad runs.
 
 ## 1. Schema
 Top level: `market`, `site`, `language`, `currency` (EUR), `exportedAt` (2026-10-16), `notes`, `travels[]`.
@@ -45,16 +45,16 @@ Top level: `market`, `site`, `language`, `currency` (EUR), `exportedAt` (2026-10
 | ALMOST_CONFIRMED | 92 | 92 | |
 | CONFIRMED | 87 | 87 | |
 | ALMOST_FULL | 26 | 25 | 1 started 2026-10-15 |
-| WAITING_LIST | 4 | 4 | all `seatsLeft = 0`, shown and labelled |
+| WAITING_LIST | 4 | 0 | hidden (decision 8); all `seatsLeft = 0` |
 | SOLD_OUT | 10 | 0 | |
 | NOT_AVAILABLE | 155 | 0 | 129 have `seatsLeft > 0` (125 in the future) |
-| **Total** | **500** | **334 (67%)** | 166 hidden |
+| **Total** | **500** | **330 (66%)** | 170 hidden |
 
-- Every trip keeps at least 1 bookable departure (Italy only 1; 31 trips have 7+). Of the 334, 218 are not `isConfirmed` (PLANNED, ALMOST_CONFIRMED) and 116 are.
-- `seatsLeft` by status: PLANNED 8–13, ALMOST_CONFIRMED 5–9, CONFIRMED 2–7, ALMOST_FULL 1–3. Waiting list: Japan 10-30, Peru 10-26, Hungary 10-17 (€299), Australia 10-27.
+- Every trip keeps at least 1 bookable departure (Italy only 1; 29 trips have 7+). Of the 330, 218 are not `isConfirmed` (PLANNED, ALMOST_CONFIRMED) and 116 are.
+- `seatsLeft` by status: PLANNED 8–13, ALMOST_CONFIRMED 5–9, CONFIRMED 2–7, ALMOST_FULL 1–3. Waiting list (hidden): Japan 10-30, Peru 10-26, Hungary 10-17 (€299), Australia 10-27.
 
 ## 3. Dates
-Starts run 2026-10-12 to 2027-09-29 (last end date 2027-10-07). **5 start before Demo today** (4 NOT_AVAILABLE, 1 ALMOST_FULL); none start on it. Bookable starts per month: Oct 13, Nov 34, Dec 78, Jan 74, Feb 29, Mar 30, Apr 16, May 19, Jun 26, Jul 9, **Aug 4, Sep 2**. The thin tail is mostly the 10-departure cap in the export, not real supply.
+Starts run 2026-10-12 to 2027-09-29 (last end date 2027-10-07). **5 start before Demo today** (4 NOT_AVAILABLE, 1 ALMOST_FULL); none start on it. Bookable starts per month: Oct 9, Nov 34, Dec 78, Jan 74, Feb 29, Mar 30, Apr 16, May 19, Jun 26, Jul 9, **Aug 4, Sep 2**. The thin tail is mostly the 10-departure cap in the export, not real supply.
 
 ## 4. Price and duration
 - `priceEur`: €239–4,959 (median €1,309), total trip price, €80–453/day. `basePriceEur` is the pre-discount price: set on 75 departures (37 bookable), always above `priceEur`, discount 6–17%. Null means no discount. Filter and show `priceEur`; `basePriceEur` only as the strikethrough.
@@ -102,13 +102,15 @@ Destination FAQs are **one topic per destination**: currency 18, weather 5, inte
 
 ## 10. Five realistic zero-result queries (strict, bookable only)
 
-| Query | Why 0 | Closest real options |
+Dates follow Decision 1: "19–24 October" is `fit` (start ≥ 19 Oct and end ≤ 24 Oct, 2026); "August 2027" is vague, so `start`. "Beach" and "safari" are canonical travel types, so they set `travel_types` (decision 10), not `text`. Alternatives are ranked by the default sort (decision 3) unless the relaxation defines its own ranking.
+
+| Query | Why 0 | Alternatives (Decision 3) |
 |---|---|---|
-| Cooking class, 19–24 Oct | No cooking trip starts in the window. Only Iceland (10-20, €1,599) and Denmark (10-24, €339) start then | Madagascar 10-30 €1,799 (ALMOST_FULL); Thailand 11-14 €1,519; India 12-03 €1,209; Bali 2027-01-03 €939 |
-| Beach holiday under €600 | Cheapest Beach Life departure is €1,059 | Albania €1,059, Cabo Verde €1,089, Dominican Rep. €1,229. Under €600 exists only as city weekends (Tunisia €239) |
-| Japan in August 2027 | No Japan departure after 2027-03-15 in this export (cap of 10 per trip) | Japan 2027-03-15 CONFIRMED, Jan–Feb departures. The agent must say "none in our data", not "Japan doesn't run in August" |
-| Short trip (≤5 days) in Asia | Shortest `continent=Asia` trip is 7 days (Maldives). The null-`continent` Asian trips are 8–13 days (Vietnam, Thailand, Bali, Philippines) | Maldives 7d; Istanbul Express 5d (Turkey, continent null, borderline Asia) |
-| Safari under €1,500 | Cheapest safari departure is €2,979 (South Africa 2027-05-14); Tanzania €3,329 | The same trips; relax budget (about 2× the ask) |
+| Cooking class, 19–24 Oct (`fit`) | No departure fits the window at all. Iceland (10-20, €1,599) and Denmark (10-24, €339) start inside it but end 10-27 and 10-26. The cooking trips are 8–14 days, longer than the 6-day window | **A. Keep cooking, change dates** (nearest to the window): Madagascar 10-30 €1,799 (ALMOST_FULL); Thailand 11-14 €1,519; Costa Rica 12-01 €2,579. **B. Keep 19–24 Oct, drop cooking**: empty in this export (no bookable departure fits the window), so only A is returned |
+| Beach holiday under €600 (`travel_types` = Beach Life, `max_price` = 600) | Cheapest Beach Life departure is €1,059 | **A. Keep beach, change budget** (cheapest first): Albania 2027-06-23 €1,059; Cabo Verde 2027-02-21 €1,089 (ALMOST_FULL); Dominican Rep. 2026-12-19 €1,229. **B. Keep under €600, drop beach** (default sort): Greece 3d 2026-10-17 €299 (ALMOST_FULL); Denmark 3d 2026-10-24 €339 (ALMOST_FULL); Poland 3d 2026-10-31 €299 (city weekends; cheapest overall is Tunisia €239) |
+| Japan in August 2027 (`start`) | No Japan departure after 2027-03-15 in this export (cap of 10 per trip) | **A. Keep Japan, change dates** (nearest to August 2027): 2027-03-15 €2,799 (CONFIRMED); 2027-02-22 €2,839. **B. Keep August 2027, change destination** (same continent, Asia): Uzbekistan 9d 2027-08-22 €1,479 (PLANNED), the only Asian departure in August 2027. The agent must say "none in our data", not "Japan doesn't run in August" |
+| Short trip (≤5 days) in Asia (`max_days` = 5, continent = Asia) | Shortest `continent=Asia` trip is 7 days (Maldives). The null-`continent` Asian trips are 8–13 days (Vietnam, Thailand, Bali, Philippines). Turkey (Istanbul Express, 5d) is mapped to Europe (ADR-0005), so it does not count | **A. Keep Asia, change duration** (closest length first): Maldives 7d 2026-12-29 €1,609; Maldives 7d 2027-01-06 €1,409. **B. Keep ≤5 days, drop the continent** (default sort): Greece 3d 2026-10-17 €299; Denmark 3d 2026-10-24 €339; Romania 5d 2026-10-25 €719 |
+| Safari under €1,500 (`travel_types` = Safari, `max_price` = 1500) | Cheapest Safari departure is €2,979 (South Africa 2027-05-14); Tanzania €3,329 | **A. Keep safari, change budget** (cheapest first): South Africa 13d 2027-05-14 €2,979; South Africa 2027-06-09 €3,049; Tanzania 10d 2027-05-11 €3,329. **B. Keep under €1,500, drop safari** (default sort): Greece 3d 2026-10-17 €299; Denmark 3d 2026-10-24 €339; Poland 3d 2026-10-31 €299 |
 
 ## 11. Data quality and surprises
 1. **`seatsLeft > 0` is not enough**: 129 NOT_AVAILABLE departures have seats. Status must be checked (rule 1).
@@ -117,7 +119,7 @@ Destination FAQs are **one topic per destination**: currency 18, weather 5, inte
 4. **Same-date departures**: 13 (trip, start date) pairs occur twice with different `ageBand`, status and price. Key on the departure `id`, never the date.
 5. **Destination ≠ what users say**: Bali → Indonesia, Madeira → Portugal, Patagonia → Argentina, Galápagos → Ecuador, Budapest → Hungary, Dublin → Ireland. Also "Cape Verde" vs `Cabo Verde`, "South Korea" vs `Korea`. `destinationLabel` helps but is not canonical.
 6. **Multi-city and multi-country**: 9 trips end elsewhere than they start. Guatemala covers Belize, Slovenia ends in Zagreb, and the "Switzerland" trip is Geneva & Annecy (France).
-7. Source typos ("Bioluminiscent", "Edmont", "Cayo Caulker"); `travelStyle` has no signal; Dec–Jan holds 152 of 334 bookable departures.
+7. Source typos ("Bioluminiscent", "Edmont", "Cayo Caulker"); `travelStyle` has no signal; Dec–Jan holds 152 of 330 bookable departures.
 
 ## 12. Proposed `SearchState` (supported by the data)
 **Page** = initial value from the search page; **LLM** = filled from user text; `Page?` = if the page offers it. Both can refine later.
@@ -127,26 +129,29 @@ Destination FAQs are **one topic per destination**: currency 18, weather 5, inte
 | `text` | str \| null | keyword/semantic over title, descriptions, itinerary | Page, LLM |
 | `destinations` | list[str] | `destination` (alias resolved) | Page, LLM |
 | `continents` | list[str] | `continent`, filled from a country map | LLM |
-| `date_from`, `date_to` | date | departure `startingDate` | Page, LLM |
+| `date_from`, `date_to` | date | per `date_mode`; year = next occurrence on or after Demo today | Page, LLM |
+| `date_mode` | enum `fit` \| `start` (default `fit`) | `fit`: `startingDate ≥ date_from` AND `endingDate ≤ date_to`; `start`: only `startingDate` in the window | LLM |
 | `min_days`, `max_days` | int | `numberOfDays` | Page?, LLM |
 | `min_price`, `max_price` | int | `priceEur` | Page?, LLM |
-| `travelers` | int | `seatsLeft ≥ n` (waiting-list departures exempt, they have 0; see Q8) | LLM |
+| `travelers` | int | `seatsLeft >= n` (strict, no exemptions; decision 8; never relaxed, decision 3) | LLM |
 | `travel_types` | list[str] | `travelTypes` (17 values) | Page?, LLM |
 | `age_bands` | list[str] | departure `ageBand` (age → bands in code; "25" fits two bands) | LLM |
 | `max_physical` | enum | `physicalRating` | LLM |
 | `moods` | dict[mood → min score] | `moods` | LLM |
 | `confirmed_only`, `private_room` | bool | `isConfirmed`, `privateRoomBookable` | LLM |
-| `sort` | enum (price, date, rating) | derived | LLM |
+| `sort` | enum (price, date, rating) | explicit order; if unset, match score then earliest bookable departure (decision 3) | LLM |
 
-Rule 1 and Demo today are always on, never in the state. Relaxations applied are output, not input. The page's filter set isn't in the repo (Q4).
+Rule 1 and Demo today are always on, never in the state. Alternatives returned are output, not input. The page's filter set isn't in the repo; Decision 4 assumes `text`, `date_from`/`date_to`, `destinations`, `max_price`, `min_days`/`max_days`.
 
 ## 13. Tools
 | Tool | Inputs | Returns |
 |---|---|---|
 | `update_search_state` | `patch` (partial `SearchState`, plus fields to clear) | the new full state |
-| `search_trips` | `state`, `limit` | trips with bookable departures, relaxation log, count |
+| `search_trips` | `state`, `limit` | trips with bookable departures, `alternatives: [{label, kept, changed, trips}]` (empty unless strict search found nothing), count |
 | `get_trip_details` | `trip_id` | description, itinerary, moods, rating, all bookable departures |
 | `answer_faq` | `question`, optional `destination` | up to 3 FAQs (title, body, url), or "no coverage" |
+
+`update_search_state` interpretation rule: if a user phrase matches one of the 17 canonical travel types (e.g. "safari" → Safari, "beach" → Beach Life), set `travel_types`; otherwise put it in `text`.
 
 Destinations and types (50 and 17 values) fit in the system prompt, so no `list_facets`. No booking tool.
 
@@ -155,18 +160,52 @@ Destinations and types (50 and 17 values) fit in the system prompt, so no `list_
 |---|---|
 | "relaxing" → `moods.relax` + `max_physical=LOW` (only 7 trips ≥ 60); "adventurous" → types Active/Trekking/Expedition/Safari, `nature` | Rule 1; date, price, duration, seats, age-band filters; ordering |
 | Activity phrases → `text` ("cooking class" → cook/cooking/show) | Alias resolution against the canonical destination list, then validation |
-| Place aliases (Bali, Madeira) → destination | Relaxation order and log |
+| Place aliases (Bali, Madeira) → destination | Relaxation: alternatives and labels |
 | Relative dates ("next weekend") → ISO, given Demo today | Mood thresholds (named levels → numbers) |
 | "cheap", "short" → numbers | Continent from a country map; age → `ageBand` |
-| Add vs replace ("forget Japan"); FAQ intent; explaining relaxations | FAQ retrieval and the "no coverage" case |
+| Travel types: a phrase that matches one of the 17 canonical types ("safari" → Safari, "beach" → Beach Life) → `travel_types`; anything else → `text` | |
+| Add vs replace ("forget Japan"); FAQ intent; explaining alternatives | FAQ retrieval and the "no coverage" case |
 
-## Open questions (decide before design)
-1. **Date semantics**: must the departure *start* in the window, or the whole trip fit? (Changes Q1 in §10.) Which year for "19–24 October"? I assume 2026.
-2. **Text matching**: keyword plus LLM synonyms over title, description and itinerary (50 docs), or embeddings? I recommend the former, with no extra dependency.
-3. **Relaxation order** (rule 2). Suggested: dates (widen) → budget → duration → interests/text → moods → destination or continent last. How far forward may dates relax, given the 10-departure cap? Never rule 1.
-4. **Which filters does the search page offer**, in what shape? Needed for the initial `SearchState`.
-5. **Continent nulls**: derive from a static country map (recommended, record in an ADR), or treat as unknown?
-6. **Moods**: hard threshold or ranking signal? Given the noise, I recommend ranking plus a loose threshold.
-7. **Result unit**: one card per trip with its next departures nested (recommended, 50 trips), or per departure?
-8. **Thin departures**: rank waiting list last? Does `travelers` exclude low-seat (ALMOST_FULL, 1–3) and waiting-list (0) departures, or show them with a warning?
-9. **FAQ scope**: answer only from the 50 FAQs and say "no coverage" otherwise (fits rule 5), or allow general knowledge (e.g. weather)?
+## Decisions
+
+1. **Date semantics.** New `SearchState` field `date_mode`, set by the LLM:
+   - `fit` (default when the user gives exact days, e.g. "I only have 19–24 October"): departure `startingDate >= date_from` AND `endingDate <= date_to`.
+   - `start` (vague dates, e.g. "sometime in October"): only `startingDate` must fall in the window.
+   Year: the next occurrence on or after Demo today.
+   Why: a trip that runs past the user's free days is useless to them; vague dates shouldn't exclude trips that end a few days later.
+
+2. **Text matching.** Keyword matching plus LLM-supplied synonyms over title, short description, description and itinerary highlights. No embeddings.
+   Why: 50 documents, no extra dependency, deterministic and testable.
+
+3. **Relaxation (zero results).** Relaxing a constraint means dropping it and ranking by distance to it. Relax one constraint at a time, never chained. Candidates in priority order (dates, budget, duration, text, moods, destination):
+   - dates → nearest departure to the window
+   - budget → cheapest first; the label shows the real price
+   - duration → closest length first
+   - text, travel types, moods → dropped
+   - destination → same continent
+   - continent → dropped
+   Run them in that order and return the first 2 that produce results, as separate labelled alternatives ("Keep X, change Y"). Skip a candidate if its trip IDs are identical to an earlier alternative's. Rule 1 is never relaxed, and neither is `travelers`: if it causes zero results, the "nothing found" message names it ("no departure has N seats left; try a smaller group"). If nothing produces results, say so and suggest which filter to remove.
+   Ranking: the state's `sort` if set, otherwise match score, then earliest bookable departure. This applies to strict results and to every alternative, unless the relaxation defines its own ranking (dates, budget, duration above).
+   Why: when two constraints conflict (e.g. cooking trips are 8–14 days, the window is 6), the user should choose which one to keep. A chained relaxation guesses wrong. Dropping a constraint and ranking by distance needs no tuned amounts and always shows the real value.
+
+4. **Page filters (assumption).** The page's real filter set is not in the repo. Assume the page sends `text`, `date_from`/`date_to`, `destinations`, `max_price`, `min_days`/`max_days`. Everything else comes from the conversation.
+   Why: these are the usual filters on a travel search page; adding a real one later is a single `SearchState` field.
+
+5. **Continent nulls.** Fill them from a static country→continent map at load time. Recorded in ADR-0005.
+
+6. **Moods.** A ranking signal with a loose threshold, not a hard filter.
+   Why: mood scores are randomly perturbed (synthetic data note).
+
+7. **Result unit.** One card per trip, with its bookable departures nested under it.
+
+8. **Thin departures.**
+   - A departure is bookable only if `salesStatus` is not in {SOLD_OUT, NOT_AVAILABLE, WAITING_LIST} AND `seatsLeft > 0`. Waiting-list departures are hidden.
+   - `travelers = n` means a strict `seatsLeft >= n`. No exemptions.
+   - ALMOST_FULL departures are shown with an "only N seats left" label and ranked normally.
+   Why: the requirement says sold-out is never shown; a waiting-list place is not a seat and shows the user a dead end.
+
+9. **FAQ scope.** Answer only from the 50 FAQs; otherwise return "no coverage". No general knowledge.
+   Why: grounded, testable, no hallucinated policy.
+
+10. **Interpretation of travel types.** If a user phrase matches one of the 17 canonical travel types (e.g. "safari" → Safari, "beach" → Beach Life), set `travel_types`; otherwise put it in `text`.
+    Why: a travel type is a structured, exact filter; free text also matches itineraries ("safari in Chitwan" in Nepal).

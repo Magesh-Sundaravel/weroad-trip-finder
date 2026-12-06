@@ -17,7 +17,7 @@ Streamlit app: search page + assistant panel. Functional over polished. Runs in 
 - Send the current `SearchState` + user message; render the updated state, results and reply that come back.
 - The backend is the source of truth for `SearchState`. Replace the stored state with the response; don't merge it by hand.
 - Never filter results, decide bookability or compute prices here. Show what the backend returns.
-- Always show the "waiting list" label on `WAITING_LIST` departures, and show the relaxation message when the backend says a constraint was relaxed.
+- Show an "only N seats left" label on `ALMOST_FULL` departures, and show each alternative the backend returns when strict search found nothing, with its label ("Keep X, change Y") and the real price, date or length.
 
 ## Streamlit conventions
 - The script reruns on every interaction. Keep `SearchState`, chat history and results in `st.session_state`.
