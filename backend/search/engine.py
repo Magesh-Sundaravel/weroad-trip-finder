@@ -2,7 +2,7 @@ from datetime import date
 
 from catalog import Catalog
 from search.filters import matching_departures
-from search.ranking import default_order, match_score
+from search.ranking import match_score, sorted_order
 from search.results import SearchResult, TripHit
 from search.state import SearchState
 from search.text import search_terms, text_score
@@ -42,5 +42,5 @@ def search(
                 score=match_score(trip, state, trip_text_score),
             )
         )
-    ordered = default_order(hits)
+    ordered = sorted_order(hits, state.sort)
     return SearchResult(hits=tuple(ordered[:limit]), total=len(ordered))
