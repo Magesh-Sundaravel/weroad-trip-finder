@@ -3,7 +3,7 @@ import json
 
 import pytest
 
-from agent import ChatRequest, build_agent, run_turn
+from agent import Agent, ChatRequest, ChatResponse, build_agent, run_turn
 from catalog import load_catalog
 from config import Settings
 from search import SearchState, search
@@ -13,11 +13,11 @@ from tests.test_search import REAL_DATA, TODAY
 
 
 @pytest.fixture(scope="module")
-def agent():
+def agent() -> Agent:
     return build_agent(load_catalog(REAL_DATA), Settings(_env_file=None))
 
 
-def turn(agent, client, state: SearchState):
+def turn(agent: Agent, client: ScriptedClient, state: SearchState) -> ChatResponse:
     request = ChatRequest(state=state, message="Which currency is used in Peru?")
     return asyncio.run(run_turn(agent, request, client=client, today=TODAY)).response
 
@@ -27,7 +27,7 @@ def _tool_result(client: ScriptedClient) -> dict:
     return result
 
 
-def test_answer_faq_returns_faqs_and_leaves_the_results_unchanged(agent) -> None:
+def test_answer_faq_returns_faqs_and_leaves_the_results_unchanged(agent: Agent) -> None:
     start = SearchState(destinations=["Peru"], max_price=2000)
     client = ScriptedClient(
         reply(
@@ -54,7 +54,7 @@ def test_answer_faq_returns_faqs_and_leaves_the_results_unchanged(agent) -> None
     assert response.suggestions == expected.suggestions
 
 
-def test_answer_faq_says_no_coverage_when_nothing_matches(agent) -> None:
+def test_answer_faq_says_no_coverage_when_nothing_matches(agent: Agent) -> None:
     client = ScriptedClient(
         reply(tool_use("answer_faq", {"question": "Do you sell xylophones?"})),
         reply(text("The FAQs don't cover that.")),
@@ -67,7 +67,7 @@ def test_answer_faq_says_no_coverage_when_nothing_matches(agent) -> None:
     assert "no coverage" in result["content"].lower()
 
 
-def test_answer_faq_unknown_destination_is_a_tool_error(agent) -> None:
+def test_answer_faq_unknown_destination_is_a_tool_error(agent: Agent) -> None:
     client = ScriptedClient(
         reply(tool_use("answer_faq", {"question": "currency", "destination": "Mars"})),
         reply(text("Sorry.")),
@@ -82,7 +82,7 @@ def test_answer_faq_unknown_destination_is_a_tool_error(agent) -> None:
 
 
 def test_answer_faq_is_strict_with_an_optional_sorted_destination_enum(
-    agent,
+    agent: Agent,
 ) -> None:
     raw = json.loads((REAL_DATA / "trips.json").read_text())["travels"]
     tool = next(t for t in agent.tools if t["name"] == "answer_faq")
@@ -97,7 +97,7 @@ def test_answer_faq_is_strict_with_an_optional_sorted_destination_enum(
 
 
 def test_prompt_tells_the_model_to_answer_only_from_faqs_with_the_url(
-    agent,
+    agent: Agent,
 ) -> None:
     prompt = agent.system_prompt
 

@@ -9,7 +9,7 @@ import pytest
 from anthropic.types import Usage
 from fastapi.testclient import TestClient
 
-from agent import ChatRequest, build_agent, run_turn
+from agent import Agent, ChatRequest, TurnResult, build_agent, run_turn
 from api.deps import get_llm_client
 from catalog import Catalog, load_catalog
 from config import Settings, get_settings
@@ -27,11 +27,16 @@ FIXED_USAGE = Usage(
 
 
 @pytest.fixture(scope="module")
-def catalog():
+def catalog() -> Catalog:
     return load_catalog(REAL_DATA)
 
 
-def run(agent, client, message="hi", state=None):
+def run(
+    agent: Agent,
+    client: ScriptedClient,
+    message: str = "hi",
+    state: SearchState | None = None,
+) -> TurnResult:
     request = ChatRequest(state=state or SearchState(), message=message)
     return asyncio.run(run_turn(agent, request, client=client, today=TODAY))
 
@@ -46,7 +51,7 @@ def run(agent, client, message="hi", state=None):
     ],
 )
 def test_cost_from_a_fixed_usage_matches_the_hand_computed_usd(
-    catalog, model: str, expected_usd: float
+    catalog: Catalog, model: str, expected_usd: float
 ) -> None:
     agent = build_agent(catalog, Settings(_env_file=None, llm_model=model))
     client = ScriptedClient(reply(text("Hello."), model=model, usage=FIXED_USAGE))
@@ -91,7 +96,7 @@ def test_unknown_llm_model_fails_at_startup_with_a_clear_message(
         get_settings.cache_clear()
 
 
-def test_trace_records_every_field_of_the_turn(catalog) -> None:
+def test_trace_records_every_field_of_the_turn(catalog: Catalog) -> None:
     agent = build_agent(catalog, Settings(_env_file=None))
     start = SearchState(destinations=["Japan"], max_price=100)
     client = ScriptedClient(
@@ -209,7 +214,7 @@ _LOOPING = reply(tool_use("update_search_state", {"set": {"max_price": 1500}}))
     ],
 )
 def test_trace_records_a_degraded_turn_and_its_reason(
-    catalog, script: list, reason: str, llm_calls: int
+    catalog: Catalog, script: list, reason: str, llm_calls: int
 ) -> None:
     agent = build_agent(catalog, Settings(_env_file=None))
 

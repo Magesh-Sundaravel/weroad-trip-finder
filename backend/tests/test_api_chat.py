@@ -1,8 +1,10 @@
+from collections.abc import Iterator
 from datetime import date
 
 import anthropic
 import httpx2
 import pytest
+from anthropic.types import Message
 from fastapi.testclient import TestClient
 
 from agent import DEGRADED_MESSAGE
@@ -14,13 +16,13 @@ from tests.test_search import TODAY
 
 
 @pytest.fixture
-def client():
+def client() -> Iterator[TestClient]:
     with TestClient(app) as c:
         yield c
     app.dependency_overrides.clear()
 
 
-def _script(*replies) -> ScriptedClient:
+def _script(*replies: Message | Exception) -> ScriptedClient:
     fake = ScriptedClient(*replies)
     app.dependency_overrides[get_llm_client] = lambda: fake
     return fake
