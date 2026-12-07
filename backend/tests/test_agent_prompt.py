@@ -57,6 +57,51 @@ def test_prompt_lists_destinations_with_their_alias_labels(catalog) -> None:
     assert "$" not in prompt
 
 
+def test_patch_schema_has_add_remove_clear_and_mood_levels(catalog) -> None:
+    props = _patch_tool(catalog)["input_schema"]["properties"]
+    list_fields = ["continents", "destinations", "text_synonyms", "travel_types"]
+
+    for op in ("add", "remove"):
+        assert sorted(props[op]["properties"]) == list_fields
+        assert props[op]["additionalProperties"] is False
+    clear = props["clear"]["items"]["enum"]
+    assert clear == sorted(clear)
+    assert {"max_price", "moods", "destinations"} <= set(clear)
+    moods = props["set"]["properties"]["moods"]
+    assert moods["additionalProperties"] is False
+    assert list(moods["properties"]) == sorted(
+        {m for t in _raw_trips() for m in t["moods"]}
+    )
+    assert all(p["enum"] == ["some", "strong"] for p in moods["properties"].values())
+
+
+def test_search_trips_is_strict_and_takes_no_input(catalog) -> None:
+    tools = build_agent(catalog, Settings(_env_file=None)).tools
+    tool = next(t for t in tools if t["name"] == "search_trips")
+
+    assert tool["strict"] is True
+    assert tool["input_schema"] == {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": False,
+    }
+
+
+def test_prompt_documents_patch_operations_and_mood_levels(catalog) -> None:
+    prompt = build_agent(catalog, Settings(_env_file=None)).system_prompt
+
+    assert '{"add": {"destinations": ["Vietnam"]}}' in prompt
+    assert '{"remove": {"destinations": ["Japan"]}}' in prompt
+    assert '{"clear": ["max_price"]}' in prompt
+    assert '{"set": {"destinations": ["Indonesia"]}}' in prompt
+    assert '{"set": {"destinations": ["Japan", "Vietnam"]}}' not in prompt
+    assert "`some` (40)" in prompt
+    assert "`strong` (60)" in prompt
+    assert '"moods": {"relax": "strong"}' in prompt
+    assert "Moods: culture, history, nature, party, relax" in prompt
+    assert "`search_trips`" in prompt
+
+
 def test_update_search_state_is_non_strict_but_closed(catalog) -> None:
     tool = _patch_tool(catalog)
     schema = tool["input_schema"]

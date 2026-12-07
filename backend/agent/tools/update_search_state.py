@@ -4,6 +4,7 @@ Non-strict (ADR-0009): the Patch has too many optional fields for the API's
 strict-schema limits. The schema still lists the enums; code re-validates.
 """
 
+from datetime import date
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, ValidationError
@@ -19,6 +20,9 @@ _NULLABLE_INT = {"type": ["integer", "null"]}
 _NULLABLE_BOOL = {"type": ["boolean", "null"]}
 _NULLABLE_DATE = {"type": ["string", "null"], "format": "date"}
 
+# Fields that `add` and `remove` apply to.
+LIST_FIELDS = ("continents", "destinations", "text_synonyms", "travel_types")
+
 
 def _enum_list(values: list[str]) -> dict[str, Any]:
     return {"type": "array", "items": {"type": "string", "enum": values}}
@@ -29,7 +33,7 @@ def _nullable_enum(values: list[str]) -> dict[str, Any]:
 
 
 def _set_properties(catalog: Catalog) -> dict[str, Any]:
-    """Settable SearchState fields; moods are left to a later ticket (#22)."""
+    """Settable SearchState fields; moods are given as mood → Mood level."""
     return {
         "text": {"type": ["string", "null"]},
         "text_synonyms": {"type": "array", "items": {"type": "string"}},
@@ -49,11 +53,23 @@ def _set_properties(catalog: Catalog) -> dict[str, Any]:
         "confirmed_only": _NULLABLE_BOOL,
         "private_room": _NULLABLE_BOOL,
         "sort": _nullable_enum([s.value for s in Sort]),
+        "moods": {
+            "type": "object",
+            "description": "Mood → Mood level. Replaces all moods, so include "
+            "the ones to keep.",
+            "properties": {
+                m: {"type": "string", "enum": list(vocab.MOOD_LEVELS)}
+                for m in vocab.moods(catalog)
+            },
+            "additionalProperties": False,
+        },
     }
 
 
 def input_schema(catalog: Catalog) -> dict[str, Any]:
     """Return the Patch schema, with enums from the catalog."""
+    settable = _set_properties(catalog)
+    lists = {f: settable[f] for f in LIST_FIELDS}
     return {
         "type": "object",
         "properties": {
@@ -61,8 +77,25 @@ def input_schema(catalog: Catalog) -> dict[str, Any]:
                 "type": "object",
                 "description": "Fields to replace. A list replaces the whole "
                 "list; null or [] unsets the field.",
-                "properties": _set_properties(catalog),
+                "properties": settable,
                 "additionalProperties": False,
+            },
+            "add": {
+                "type": "object",
+                "description": "Values to add to list fields.",
+                "properties": lists,
+                "additionalProperties": False,
+            },
+            "remove": {
+                "type": "object",
+                "description": "Values to remove from list fields; each must be set.",
+                "properties": lists,
+                "additionalProperties": False,
+            },
+            "clear": {
+                "type": "array",
+                "description": "Fields to reset to unset.",
+                "items": {"type": "string", "enum": sorted(settable)},
             },
         },
         "additionalProperties": False,
@@ -70,11 +103,14 @@ def input_schema(catalog: Catalog) -> dict[str, Any]:
 
 
 class Patch(BaseModel):
-    """A Patch as the model sends it. Only `set` exists for now."""
+    """A Patch as the model sends it; applied set → add → remove → clear."""
 
     model_config = ConfigDict(extra="forbid")
 
     set: dict[str, Any] = {}
+    add: dict[str, Any] = {}
+    remove: dict[str, Any] = {}
+    clear: list[str] = []
 
 
 class StateUpdated(BaseModel):
@@ -91,8 +127,34 @@ def _problem(exc: ValidationError) -> str:
     )
 
 
+def _mood_scores(moods: Any) -> dict[str, int]:
+    levels = ", ".join(vocab.MOOD_LEVELS)
+    if not isinstance(moods, dict):
+        raise ValueError(f"set.moods must map a mood to a level. Valid: {levels}")
+    bad = [
+        str(v)
+        for v in moods.values()
+        if not (isinstance(v, str) and v in vocab.MOOD_LEVELS)
+    ]
+    if bad:
+        raise ValueError(f"Unknown mood level: {', '.join(bad)}. Valid: {levels}")
+    return {mood: vocab.MOOD_LEVELS[level] for mood, level in moods.items()}
+
+
+def _check_list_op(op: str, values: dict[str, Any]) -> None:
+    unknown = sorted(set(values) - set(LIST_FIELDS))
+    if unknown:
+        raise ValueError(
+            f"{op} applies only to list fields, not {', '.join(unknown)}. "
+            f"Valid: {', '.join(LIST_FIELDS)}"
+        )
+    for field, items in values.items():
+        if not isinstance(items, list):
+            raise ValueError(f"{op}.{field} must be a list of values")
+
+
 def apply_patch(
-    state: SearchState, args: dict[str, Any], catalog: Catalog
+    state: SearchState, args: dict[str, Any], catalog: Catalog, today: date
 ) -> SearchState:
     """Merge a Patch into `state` and re-validate the whole result.
 
@@ -100,6 +162,7 @@ def apply_patch(
         state: The current validated state.
         args: The tool input.
         catalog: The catalog whose values are valid.
+        today: Demo today; a date window may not end before it.
 
     Returns:
         The new state.
@@ -111,7 +174,9 @@ def apply_patch(
     try:
         patch = Patch.model_validate(args)
     except ValidationError as exc:
-        raise ValueError(f"{_problem(exc)}. Valid operations: set") from exc
+        raise ValueError(
+            f"{_problem(exc)}. Valid operations: add, clear, remove, set"
+        ) from exc
     settable = _set_properties(catalog)
     unknown = sorted(set(patch.set) - set(settable))
     if unknown:
@@ -119,18 +184,50 @@ def apply_patch(
             f"Unknown field in set: {', '.join(unknown)}. "
             f"Valid: {', '.join(sorted(settable))}"
         )
+    _check_list_op("add", patch.add)
+    _check_list_op("remove", patch.remove)
+    unknown = sorted(set(patch.clear) - set(settable))
+    if unknown:
+        raise ValueError(
+            f"Unknown field in clear: {', '.join(unknown)}. "
+            f"Valid: {', '.join(sorted(settable))}"
+        )
+
+    merged = state.model_dump(mode="json") | patch.set
+    if "moods" in patch.set:
+        merged["moods"] = _mood_scores(patch.set["moods"])
+    for field, items in patch.add.items():
+        merged[field] = merged[field] + [v for v in items if v not in merged[field]]
+    for field, items in patch.remove.items():
+        missing = [str(v) for v in items if v not in merged[field]]
+        if missing:
+            raise ValueError(
+                f"remove.{field}: {', '.join(missing)} is not set. "
+                f"Current {field}: {', '.join(merged[field]) or 'none'}"
+            )
+        merged[field] = [v for v in merged[field] if v not in items]
+    defaults = SearchState().model_dump(mode="json")
+    for field in patch.clear:
+        merged[field] = defaults[field]
+
     try:
-        new = SearchState.model_validate(state.model_dump(mode="json") | patch.set)
+        new = SearchState.model_validate(merged)
     except ValidationError as exc:
         raise ValueError(_problem(exc)) from exc
     new.check_against(catalog)
+    if new.date_to and new.date_to < today:
+        raise ValueError(
+            f"The date window ends before Demo today ({today.isoformat()}): "
+            f"date_to is {new.date_to.isoformat()}. Use dates on or after "
+            f"{today.isoformat()}."
+        )
     return new
 
 
 def run(ctx: TurnContext, args: dict[str, Any]) -> ToolOutcome:
     """Apply the Patch; on success search the new state, else keep the state."""
     try:
-        ctx.state = apply_patch(ctx.state, args, ctx.catalog)
+        ctx.state = apply_patch(ctx.state, args, ctx.catalog, ctx.today)
     except ValueError as exc:
         return ToolOutcome(
             f"Patch rejected; the state is unchanged. {exc}", is_error=True

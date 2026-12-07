@@ -29,4 +29,8 @@ def render_system_prompt(catalog: Catalog, version: str) -> str:
         destinations=destinations,
         continents=", ".join(vocab.continents(catalog)),
         travel_types=", ".join(vocab.travel_types(catalog)),
+        moods=", ".join(vocab.moods(catalog)),
+        mood_levels=", ".join(
+            f"`{level}` ({score})" for level, score in vocab.MOOD_LEVELS.items()
+        ),
     )

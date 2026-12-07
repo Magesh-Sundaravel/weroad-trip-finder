@@ -232,3 +232,112 @@ def test_within_a_turn_model_responses_are_sent_back_unchanged(agent) -> None:
     turn(agent, client)
 
     assert client.requests[1]["messages"][-2] == first.to_param()
+
+
+def _patch_turn(agent, patch: dict, start: SearchState):
+    client = ScriptedClient(
+        reply(tool_use("update_search_state", patch)), reply(text("ok"))
+    )
+    response = turn(agent, client, state=start)
+    [result] = _tool_results(client.requests[1])
+    return response, result
+
+
+@pytest.mark.parametrize(
+    ("start", "patch", "expected"),
+    [
+        (
+            SearchState(destinations=["Japan"]),
+            {"add": {"destinations": ["Vietnam"]}},
+            SearchState(destinations=["Japan", "Vietnam"]),
+        ),
+        (
+            SearchState(destinations=["Japan", "Vietnam"], max_price=2000),
+            {"remove": {"destinations": ["Japan"]}},
+            SearchState(destinations=["Vietnam"], max_price=2000),
+        ),
+        (
+            SearchState(destinations=["Japan"], max_price=1500, max_days=8),
+            {"clear": ["max_price", "max_days"]},
+            SearchState(destinations=["Japan"]),
+        ),
+        (
+            SearchState(destinations=["Japan"], max_price=1500),
+            {
+                "set": {"destinations": ["Japan", "Korea"], "max_price": 900},
+                "add": {"destinations": ["Vietnam", "Indonesia"]},
+                "remove": {"destinations": ["Japan", "Indonesia"]},
+                "clear": ["max_price"],
+            },
+            SearchState(destinations=["Korea", "Vietnam"]),
+        ),
+    ],
+    ids=["add", "remove", "clear", "set-add-remove-clear-in-order"],
+)
+def test_patch_operations_give_the_expected_state(
+    agent, start: SearchState, patch: dict, expected: SearchState
+) -> None:
+    response, result = _patch_turn(agent, patch, start)
+
+    assert result["is_error"] is False
+    assert response.state == expected
+
+
+@pytest.mark.parametrize(
+    ("patch", "problem", "valid_option"),
+    [
+        ({"remove": {"destinations": ["Peru"]}}, "Peru is not set", "Japan"),
+        ({"add": {"max_price": [100]}}, "max_price", "travel_types"),
+        ({"clear": ["colour"]}, "colour", "max_price"),
+        ({"set": {"moods": {"relax": "extreme"}}}, "extreme", "strong"),
+        ({"set": {"moods": {"relax": 60}}}, "60", "some"),
+        ({"set": {"moods": {"spooky": "some"}}}, "Unknown mood: spooky", "culture"),
+        (
+            {"set": {"date_from": "2026-09-01", "date_to": "2026-10-01"}},
+            "ends before Demo today",
+            "2026-10-16",
+        ),
+        ({"undo": ["max_price"]}, "undo", "remove"),
+    ],
+)
+def test_invalid_operation_is_a_tool_error_and_keeps_the_state(
+    agent, patch: dict, problem: str, valid_option: str
+) -> None:
+    start = SearchState(destinations=["Japan"], max_price=2000)
+
+    response, result = _patch_turn(agent, patch, start)
+
+    assert result["is_error"] is True
+    assert "state is unchanged" in result["content"]
+    assert problem in result["content"]
+    assert valid_option in result["content"]
+    assert response.state == start
+
+
+def test_mood_levels_map_to_minimum_scores(agent) -> None:
+    response, _ = _patch_turn(
+        agent,
+        {"set": {"moods": {"relax": "strong", "culture": "some"}}},
+        SearchState(),
+    )
+
+    assert response.state.moods == {"relax": 60, "culture": 40}
+
+
+def test_search_trips_searches_the_current_state_and_ignores_a_model_state(
+    agent,
+) -> None:
+    start = SearchState(destinations=["Japan"])
+    client = ScriptedClient(
+        reply(tool_use("search_trips", {"state": {"destinations": ["Vietnam"]}})),
+        reply(text("ok")),
+    )
+
+    response = turn(agent, client, state=start)
+
+    [result] = _tool_results(client.requests[1])
+    assert result["is_error"] is False
+    summary = json.loads(result["content"])
+    assert summary["total_trips"] >= 1
+    assert {t["destination"] for t in summary["trips"]} == {"Japan"}
+    assert response.state == start
