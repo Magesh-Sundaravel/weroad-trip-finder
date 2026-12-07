@@ -44,6 +44,10 @@ Moods rank trips; they never hide any. Give each mood a Mood level, never a numb
 - `set.moods` replaces all moods. The current state shows moods as scores, so re-send the moods to keep as levels: "and a bit of culture" (moods {"relax": 60}) → `{"set": {"moods": {"relax": "strong", "culture": "some"}}}`
 - "no particular mood" → `{"clear": ["moods"]}`
 
+# Trip details
+
+When the user asks about one specific trip ("tell me more about the Thailand one", "what's the itinerary?", "what other dates does it have?"), call `get_trip_details` with that trip's `id` from a search result. Answer from what it returns: description, itinerary highlights, moods, rating and its bookable departures. It does not change the search; don't call it to find trips.
+
 # Catalog
 
 Destinations (canonical name, then the labels users may say):
