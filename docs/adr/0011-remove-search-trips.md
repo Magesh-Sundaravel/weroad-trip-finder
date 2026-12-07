@@ -1,7 +1,7 @@
 # 0011. Three tools: no `search_trips`; an empty Patch re-searches
 
 ## Context
-ADR-0008 gave the model `search_trips` to search the current state without changing it ("what have you got?"). But `update_search_state` already searches after every valid **Patch** and returns the results summary, so the second tool overlaps with it. Every extra tool is one more choice for the model, and more tokens in every request. We measured both setups with `evals/run_baseline.py` (9 cases, 11 turns, `claude-haiku-5-5`, effort low, prompt v1), one run each:
+ADR-0008 gave the model `search_trips` to search the current state without changing it ("what have you got?"). But `update_search_state` already searches after every valid **Patch** and returns the results summary, so the second tool overlaps with it. Every extra tool is one more choice for the model, and more tokens in every request. We measured both setups with `evals/run_baseline.py` (removed in `bd02ef6`, in git history; 9 cases, 11 turns, `claude-haiku-5-5`, effort low, prompt v1), one run each:
 
 | Metric | 4 tools | 3 tools |
 |---|---|---|
@@ -21,4 +21,4 @@ With 4 tools the model called `search_trips` only on the no-change turn, and nev
 - **Keep `search_trips`** (ADR-0008): same behaviour, calls and cost in the benchmark, for one more tool and its definition in every request.
 
 ## Consequences
-- The evidence is one run per setup over 11 turns; it covers only what the cases test. Results: `evals/results/4-tools-20261207T180923Z/` and `evals/results/3-tools-20261207T181848Z/`.
+- The evidence is one run per setup over 11 turns; it covers only what the cases test. Results: `evals/results/4-tools-20261207T180923Z/` and `evals/results/3-tools-20261207T181848Z/`, removed in `bd02ef6`, in git history; the numbers above are quoted from them.
