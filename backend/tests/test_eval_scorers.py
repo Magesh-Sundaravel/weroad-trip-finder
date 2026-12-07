@@ -274,6 +274,11 @@ def _turn(**fields: object) -> Turn:
     )
 
 
+def test_a_sort_case_must_give_expected_trip_ids_not_must_include() -> None:
+    with pytest.raises(ValueError, match="sort case"):
+        _turn(expected_state={"sort": "price"}, must_include=[1])
+
+
 def test_score_turn_bundles_every_score(base_trip: Trip) -> None:
     response, catalog = _setup(
         base_trip, _dep("x", status=SalesStatus.SOLD_OUT), in_alternative=True

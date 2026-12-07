@@ -13,6 +13,8 @@ from agent.tools.base import Tool
 from catalog import Catalog
 from faq import FaqAnswer, lookup
 
+# Also matched by the eval FAQ scorer.
+ANSWER_FAQ = "answer_faq"
 NO_COVERAGE = (
     "No coverage: no WeRoad FAQ answers this. Tell the user the FAQs don't "
     "cover it; don't answer from general knowledge."
@@ -65,7 +67,7 @@ def run(ctx: TurnContext, args: dict[str, Any]) -> ToolOutcome:
 
 
 TOOL = Tool(
-    name="answer_faq",
+    name=ANSWER_FAQ,
     description=(
         "Find WeRoad's FAQs for a practical question (visas, payments, "
         "cancellations, currency, rooms...). Give the destination when the "

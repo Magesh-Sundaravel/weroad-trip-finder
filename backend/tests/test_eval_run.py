@@ -120,6 +120,15 @@ def test_flags_override_model_effort_and_prompt_for_the_run() -> None:
     assert settings.trace_source == "eval"
 
 
+def test_prompt_version_help_names_the_settings_default(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(Settings.model_fields["prompt_version"], "default", "v7")
+    with pytest.raises(SystemExit):
+        parse_args(["--help"])
+    assert "Prompt version (default: v7)" in capsys.readouterr().out
+
+
 def test_an_unknown_subset_token_is_an_error() -> None:
     with pytest.raises(ValueError, match="nope"):
         select_cases(load_cases(), ["faq", "nope"])

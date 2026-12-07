@@ -13,7 +13,7 @@ from api.deps import get_langfuse, get_llm_client
 from catalog import load_catalog
 from config import Settings
 from main import app
-from observability.tracing import build_langfuse, langfuse_enabled
+from observability.tracing import build_langfuse, langfuse_enabled, langfuse_keys_set
 from search import SearchState
 from tests.fake_llm import ScriptedClient, reply, text, tool_use
 from tests.test_search import REAL_DATA, TODAY
@@ -43,6 +43,23 @@ def test_tracing_is_on_only_with_both_keys_outside_tests(
     source: str, public: str | None, secret: str | None, enabled: bool
 ) -> None:
     assert langfuse_enabled(_settings(source, public, secret)) is enabled
+
+
+@pytest.mark.parametrize(
+    ("public", "secret", "keys_set"),
+    [
+        pytest.param(None, None, False, id="keys-missing"),
+        pytest.param("pk-lf-1", None, False, id="secret-missing"),
+        pytest.param("pk-lf-1", "", False, id="secret-empty"),
+        pytest.param("", "sk-lf-1", False, id="public-empty"),
+        pytest.param("pk-lf-1", "sk-lf-1", True, id="both-keys"),
+    ],
+)
+def test_keys_are_set_only_when_both_are_non_empty(
+    public: str | None, secret: str | None, keys_set: bool
+) -> None:
+    # The trace source doesn't matter: the price script runs with any source.
+    assert langfuse_keys_set(_settings("test", public, secret)) is keys_set
 
 
 def test_a_disabled_factory_builds_no_client() -> None:

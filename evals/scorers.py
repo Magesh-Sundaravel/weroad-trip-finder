@@ -3,6 +3,7 @@
 from datetime import date
 from statistics import mean
 
+from agent.tools.answer_faq import ANSWER_FAQ
 from agent.trace import ToolCallTrace
 from catalog import Catalog, SalesStatus, is_bookable
 from pydantic import BaseModel
@@ -128,7 +129,7 @@ def faq_match(expected_faq_ids: list[int], tool_calls: list[ToolCallTrace]) -> i
     Returns:
         1 or 0; 0 when `answer_faq` wasn't called.
     """
-    returned = {i for c in tool_calls if c.name == "answer_faq" for i in c.faq_ids}
+    returned = {i for c in tool_calls if c.name == ANSWER_FAQ for i in c.faq_ids}
     return int(set(expected_faq_ids) <= returned)
 
 
@@ -197,7 +198,8 @@ class TurnScores(BaseModel):
             mean over a run.
         trip_violations: `must_not_include` trips returned per turn; sum over
             a run.
-        trip_order: 0/1 for sort cases only, else None; mean over a run.
+        trip_order: 0/1 for sort cases with `expected_trip_ids` only, else
+            None; mean over a run.
         alternatives_match: 0/1 per turn; mean over a run.
         faq_match: 0/1 for turns with `expected_faq_ids`, else None; mean
             over a run.
@@ -235,14 +237,14 @@ def score_turn(
         Every score for the turn.
     """
     actual_ids = [t.id for t in response.results]
-    sort_case = turn.expected_state.sort is not None
+    order_ids = turn.expected_trip_ids if turn.expected_state.sort is not None else None
     return TurnScores(
         state_exact=state_exact(turn.expected_state, response.state),
         state_field_accuracy=state_field_accuracy(turn.expected_state, response.state),
         trip_recall=trip_recall(turn.wanted_trip_ids, actual_ids),
         trip_violations=trip_violations(turn.must_not_include, actual_ids),
         trip_order=(
-            trip_order(turn.wanted_trip_ids, actual_ids) if sort_case else None
+            trip_order(order_ids, actual_ids) if order_ids is not None else None
         ),
         alternatives_match=alternatives_match(
             turn.expected_labels, [a.label for a in response.alternatives]
