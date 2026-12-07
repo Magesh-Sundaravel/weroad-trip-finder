@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 
 from agent import ChatRequest, build_agent, run_turn
 from api.deps import get_llm_client
-from catalog import load_catalog
+from catalog import Catalog, load_catalog
 from config import Settings, get_settings
 from main import app
 from search import SearchState
@@ -50,6 +50,28 @@ def test_cost_from_a_fixed_usage_matches_the_hand_computed_usd(
 ) -> None:
     agent = build_agent(catalog, Settings(_env_file=None, llm_model=model))
     client = ScriptedClient(reply(text("Hello."), model=model, usage=FIXED_USAGE))
+
+    trace = run(agent, client).trace
+
+    assert trace.totals.cost_usd == pytest.approx(expected_usd)
+
+
+@pytest.mark.parametrize(
+    ("answered_model", "expected_usd"),
+    [
+        # Priced from the model that answered: Sonnet's prices (see above).
+        ("claude-sonnet-5-5", 0.02),
+        # Not in the price table: fall back to the requested model, Haiku.
+        ("claude-unpriced-9", 0.00105),
+    ],
+)
+def test_cost_uses_the_answering_model_else_the_requested_one(
+    catalog: Catalog, answered_model: str, expected_usd: float
+) -> None:
+    agent = build_agent(catalog, Settings(_env_file=None, llm_model="claude-haiku-5-5"))
+    client = ScriptedClient(
+        reply(text("Hello."), model=answered_model, usage=FIXED_USAGE)
+    )
 
     trace = run(agent, client).trace
 
