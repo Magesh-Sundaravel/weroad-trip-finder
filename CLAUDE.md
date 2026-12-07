@@ -27,6 +27,9 @@ uv run --project backend streamlit run frontend/app.py
 
 # evals (from repo root; uses the backend environment)
 PYTHONPATH=backend uv run --project backend python -m evals.run
+
+# tool-use benchmark (temporary, behaviour/cost/latency only; from repo root)
+PYTHONPATH=backend uv run --project backend python -m evals.run_baseline --label <name>
 ```
 
 - The shell keeps its working directory. Before switching area, run `cd "$CLAUDE_PROJECT_DIR"`.

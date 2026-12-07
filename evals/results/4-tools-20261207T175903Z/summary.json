@@ -1,0 +1,194 @@
+{
+  "label": "4-tools",
+  "model": {
+    "requested": "claude-haiku-5-5",
+    "answered": [
+      "claude-haiku-5-5"
+    ]
+  },
+  "effort": "low",
+  "prompt_version": "v1",
+  "run_id": "430c553e4be74b06996a388b96ae1660",
+  "turns": 10,
+  "llm_calls_per_turn": {
+    "mean": 2.0,
+    "max": 2
+  },
+  "latency_ms_per_turn": {
+    "p50": 4587.072729999818,
+    "p95": 5921.882820000064
+  },
+  "cost_usd": {
+    "per_turn_mean": 0.000538813,
+    "total": 0.00538813
+  },
+  "tool_calls_by_name": {
+    "update_search_state": 9,
+    "answer_faq": 1
+  },
+  "search_trips": {
+    "calls": 0,
+    "turns_with_call": 0,
+    "right_after_successful_update": [],
+    "right_after_rejected_update": [],
+    "called_alone": []
+  },
+  "state_changed_without_search_trips": [
+    {
+      "case_id": "simple-destination",
+      "turn_index": 0
+    },
+    {
+      "case_id": "budget-mood",
+      "turn_index": 0
+    },
+    {
+      "case_id": "cooking-then-dates",
+      "turn_index": 0
+    },
+    {
+      "case_id": "cooking-then-dates",
+      "turn_index": 1
+    },
+    {
+      "case_id": "peru-cheaper",
+      "turn_index": 0
+    },
+    {
+      "case_id": "many-filters",
+      "turn_index": 0
+    },
+    {
+      "case_id": "switch-destination",
+      "turn_index": 0
+    },
+    {
+      "case_id": "switch-destination",
+      "turn_index": 1
+    },
+    {
+      "case_id": "safari-group",
+      "turn_index": 0
+    }
+  ],
+  "cap_hits": 0,
+  "degraded": [],
+  "per_turn": [
+    {
+      "case_id": "simple-destination",
+      "turn_index": 0,
+      "turn_id": "69135d33e5f34c48af1c20f331b60e7d",
+      "tools": [
+        "update_search_state"
+      ],
+      "llm_calls": 2,
+      "latency_ms": 4702,
+      "cost_usd": 0.00112868
+    },
+    {
+      "case_id": "budget-mood",
+      "turn_index": 0,
+      "turn_id": "10e384458ac24899a62c153348b40e5a",
+      "tools": [
+        "update_search_state"
+      ],
+      "llm_calls": 2,
+      "latency_ms": 4722,
+      "cost_usd": 0.000664855
+    },
+    {
+      "case_id": "cooking-then-dates",
+      "turn_index": 0,
+      "turn_id": "416a813ec17d43bea5034240139e140d",
+      "tools": [
+        "update_search_state"
+      ],
+      "llm_calls": 2,
+      "latency_ms": 4313,
+      "cost_usd": 0.000450305
+    },
+    {
+      "case_id": "cooking-then-dates",
+      "turn_index": 1,
+      "turn_id": "5622c64319f4479e982c62762273c237",
+      "tools": [
+        "update_search_state"
+      ],
+      "llm_calls": 2,
+      "latency_ms": 4587,
+      "cost_usd": 0.000473165
+    },
+    {
+      "case_id": "peru-cheaper",
+      "turn_index": 0,
+      "turn_id": "411aa40d55264eb892881d9d0307de7f",
+      "tools": [
+        "update_search_state"
+      ],
+      "llm_calls": 2,
+      "latency_ms": 5922,
+      "cost_usd": 0.000407545
+    },
+    {
+      "case_id": "many-filters",
+      "turn_index": 0,
+      "turn_id": "520aab5273b146d48577fab559adb4ef",
+      "tools": [
+        "update_search_state"
+      ],
+      "llm_calls": 2,
+      "latency_ms": 4986,
+      "cost_usd": 0.00044462500000000003
+    },
+    {
+      "case_id": "switch-destination",
+      "turn_index": 0,
+      "turn_id": "cff1ea1b49714dccaea7c7be85c9e926",
+      "tools": [
+        "update_search_state"
+      ],
+      "llm_calls": 2,
+      "latency_ms": 3897,
+      "cost_usd": 0.00030149500000000004
+    },
+    {
+      "case_id": "switch-destination",
+      "turn_index": 1,
+      "turn_id": "c0e5b8b5a590487b9d9ad72d60df2070",
+      "tools": [
+        "update_search_state"
+      ],
+      "llm_calls": 2,
+      "latency_ms": 5324,
+      "cost_usd": 0.00077266
+    },
+    {
+      "case_id": "safari-group",
+      "turn_index": 0,
+      "turn_id": "1658aba705e64d5da0ab8764d89f8ab8",
+      "tools": [
+        "update_search_state"
+      ],
+      "llm_calls": 2,
+      "latency_ms": 3903,
+      "cost_usd": 0.00034166000000000003
+    },
+    {
+      "case_id": "faq-flights",
+      "turn_index": 0,
+      "turn_id": "d2e7ada4d3e54ceeab59a87f06d6ee88",
+      "tools": [
+        "answer_faq"
+      ],
+      "llm_calls": 2,
+      "latency_ms": 4190,
+      "cost_usd": 0.00040313999999999997
+    }
+  ],
+  "definitions": {
+    "search_after_update": "a search_trips call whose previous tool call in the turn is update_search_state; split by whether that update succeeded",
+    "state_changed_no_search": "state_before != state_after and no search_trips call",
+    "search_alone": "search_trips is the only tool name called in the turn",
+    "percentiles": "nearest-rank over turns"
+  }
+}
