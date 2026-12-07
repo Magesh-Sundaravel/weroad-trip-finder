@@ -1,8 +1,10 @@
 """No-LLM check of the golden set `evals/cases.json` on the real data.
 
-Every expected state must validate against the catalog, and searching it with
-Demo today must return exactly the expected trip IDs and Alternative labels.
-The expectations are literals reviewed against the data, not recomputed here.
+Every expected state must validate against the catalog. Searching it with Demo
+today must return the expected trip IDs (in order only for sort cases), every
+`must_include` trip and no `must_not_include` trip, and exactly the expected
+Alternative labels. Expected FAQ IDs must exist. The expectations are literals
+reviewed against the data, not recomputed here.
 """
 
 import re
@@ -80,20 +82,37 @@ def test_every_case_has_turns():
     assert all(case.turns for case in CASES)
 
 
-def test_faq_turns_keep_the_page_state():
+def test_faq_turns_keep_the_page_state_and_expect_faqs():
     for case in CASES:
         if case.category == "faq":
             assert all(t.expected_state == case.page_state for t in case.turns)
+            assert all(t.expected_faq_ids for t in case.turns), case.id
+
+
+def test_text_driven_turns_check_must_include_not_exact_trips():
+    for case_id in ("text-snorkelling", "text-christmas-markets"):
+        case = next(c for c in CASES if c.id == case_id)
+        assert all(t.must_include and t.must_not_include for t in case.turns)
 
 
 @pytest.mark.parametrize(("case", "index", "turn"), TURNS)
 def test_turn_expectations_match_search(catalog, case, index, turn):
     case.page_state.check_against(catalog)
     turn.expected_state.check_against(catalog)
-    for trip_id in turn.expected_trip_ids:
+    named = turn.wanted_trip_ids + turn.must_not_include
+    for trip_id in named:
         assert catalog.get_trip(trip_id) is not None, trip_id
+    faq_ids = {f.id for f in catalog.faqs}
+    assert set(turn.expected_faq_ids) <= faq_ids
 
     result = search(turn.expected_state, catalog, TODAY)
+    ids = [h.trip.id for h in result.hits]
 
-    assert [h.trip.id for h in result.hits] == turn.expected_trip_ids
+    if turn.expected_trip_ids is not None:
+        if turn.expected_state.sort is not None:
+            assert ids == turn.expected_trip_ids
+        else:
+            assert sorted(ids) == sorted(turn.expected_trip_ids)
+    assert set(turn.must_include) <= set(ids)
+    assert not set(turn.must_not_include) & set(ids)
     assert [a.label for a in result.alternatives] == turn.expected_labels

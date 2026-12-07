@@ -109,16 +109,15 @@ async def run_case(
                 agent, request, client=client, today=today, langfuse=langfuse
             )
             scores = score_turn(
-                expected_state=turn.expected_state,
-                expected_trip_ids=turn.expected_trip_ids,
-                expected_labels=turn.expected_labels,
+                turn=turn,
                 response=result.response,
+                tool_calls=result.tool_calls,
                 catalog=agent.catalog,
                 today=today,
             )
             if span is not None:
                 span.update(output=scores.model_dump())
-                for name, value in scores.model_dump().items():
+                for name, value in scores.model_dump(exclude_none=True).items():
                     span.score(name=name, value=value)
         outcomes.append(
             TurnOutcome(
@@ -194,6 +193,16 @@ def summarize(
             flag = "ok" if value >= target else "MISSED"
             lines.append(f"  {name:<22}{value:6.2f}  target >= {target:.2f}  {flag}")
         lines.append(f"  {'alternatives_match':<22}{agg.alternatives_match:6.2f}")
+        for name in ("trip_order", "faq_match"):
+            value = getattr(agg, name)
+            lines.append(
+                f"  {name:<22}" + ("   n/a" if value is None else f"{value:6.2f}")
+            )
+        violations = agg.trip_violations
+        lines.append(
+            f"  {'trip_violations':<22}{violations:6d}  target 0      "
+            f"{'ok' if not violations else 'MISSED'}"
+        )
         lines.append(
             f"  {'leaks':<22}{leaks:6d}  target 0      {'ok' if not leaks else 'FAIL'}"
         )
@@ -383,7 +392,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             return []
         return [
             Evaluation(name=name, value=value)
-            for name, value in aggregate(turns).model_dump().items()
+            for name, value in aggregate(turns).model_dump(exclude_none=True).items()
         ]
 
     started = datetime.now(UTC)

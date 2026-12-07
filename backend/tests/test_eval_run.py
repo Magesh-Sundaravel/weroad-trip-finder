@@ -69,6 +69,35 @@ def test_a_case_carries_state_and_history_into_the_next_turn(agent: Agent) -> No
     assert [o.degraded_reason for o in outcomes] == [None, None]
 
 
+def test_a_faq_turn_is_scored_from_the_returned_faq_ids(agent: Agent) -> None:
+    case = Case.model_validate(
+        {
+            "id": "faq",
+            "category": "faq",
+            "notes": "test case",
+            "page_state": {"text": "Peru"},
+            "turns": [
+                {
+                    "message": "What currency do they use in Peru?",
+                    "expected_state": {"text": "Peru"},
+                    "expected_trip_ids": [20],
+                    "expected_labels": [],
+                    "expected_faq_ids": [48],
+                }
+            ],
+        }
+    )
+    client = ScriptedClient(
+        reply(tool_use("answer_faq", {"question": "currency", "destination": "Peru"})),
+        reply(text("Peru uses the sol.")),
+    )
+
+    [outcome] = asyncio.run(run_case(case, agent, client=client, today=TODAY))
+
+    assert outcome.scores.faq_match == 1
+    assert outcome.scores.trip_order is None
+
+
 def test_subset_selects_by_category_and_case_id() -> None:
     picked = select_cases(load_cases(), ["faq", "cooking-then-dates"])
     assert [c.id for c in picked] == [
@@ -101,6 +130,7 @@ def _outcome(leaks: int = 0, reason: str | None = None) -> TurnOutcome:
         state_exact=1,
         state_field_accuracy=1,
         trip_recall=1,
+        trip_violations=0,
         alternatives_match=1,
         leaks=leaks,
     )
@@ -133,3 +163,15 @@ def test_summary_flags_missed_targets_without_failing() -> None:
     assert "state_exact             0.75  target >= 0.80  MISSED" in summary
     assert "p50 2.0 s / p95 9.0 s" in summary
     assert "$0.00050" in summary
+
+
+def test_summary_shows_violations_order_and_faq_scores() -> None:
+    bad = _outcome().scores.model_copy(update={"trip_violations": 2, "trip_order": 0.0})
+    outcomes = {"a": [TurnOutcome(bad, None, 1), _outcome()]}
+
+    summary, code = summarize("run", outcomes, ["a"])
+
+    assert code == 0
+    assert "trip_violations            2  target 0      MISSED" in summary
+    assert "trip_order              0.00" in summary
+    assert "faq_match                n/a" in summary

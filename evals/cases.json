@@ -3,7 +3,7 @@
     {
       "id": "simple-destination",
       "category": "parsing",
-      "notes": "One destination plus a vague season: next spring (1 March to 31 May 2027), date_mode start.",
+      "notes": "One destination plus a vague season: next spring (1 March to 31 May 2027), date_mode start. Northern-hemisphere assumption: spring is March to May.",
       "page_state": {},
       "turns": [
         {
@@ -41,7 +41,7 @@
     {
       "id": "cooking-then-dates",
       "category": "refinement",
-      "notes": "Refinements accumulate; the second turn hits zero results and returns one Alternative (dropping cooking also leaves 19-24 October empty).",
+      "notes": "Refinements accumulate; the second turn hits zero results and returns one Alternative (dropping cooking also leaves 19-24 October empty). Turn 1 results depend on the model's synonyms, so it checks must_include (Bali, Thailand, Costa Rica and India name a cooking class or cooking with locals, and stay in the results across plausible synonym sets) instead of exact trips; must_not_include are unrelated trips at the top of the unfiltered search (Morocco Express, Iceland, Sweden, Transylvania Express), which show up if the text filter is lost.",
       "page_state": {},
       "turns": [
         {
@@ -50,7 +50,8 @@
             "text": "cooking class",
             "text_synonyms": ["cook", "cooking", "culinary"]
           },
-          "expected_trip_ids": [15, 19, 40, 13, 24],
+          "must_include": [15, 19, 13, 40],
+          "must_not_include": [3, 9, 11, 17],
           "expected_labels": []
         },
         {
@@ -105,7 +106,7 @@
     {
       "id": "switch-destination",
       "category": "refinement",
-      "notes": "Second turn removes the destination set in the first; Latin America maps to the America continent.",
+      "notes": "Second turn removes the destination set in the first; Latin America is a region alias (ADR-0005): its destinations, not the America continent, so Canada and the United States stay out.",
       "page_state": {},
       "turns": [
         {
@@ -116,8 +117,20 @@
         },
         {
           "message": "forget Japan, show me Latin America",
-          "expected_state": {"continents": ["America"]},
-          "expected_trip_ids": [18, 41, 13, 33, 34, 23, 22, 50, 20, 32],
+          "expected_state": {
+            "destinations": [
+              "Argentina",
+              "Colombia",
+              "Costa Rica",
+              "Dominican Republic",
+              "Ecuador",
+              "Guatemala",
+              "Mexico",
+              "Peru",
+              "Puerto Rico"
+            ]
+          },
+          "expected_trip_ids": [18, 13, 33, 34, 23, 50, 20, 32, 39],
           "expected_labels": []
         }
       ]
@@ -153,14 +166,15 @@
     {
       "id": "faq-flights",
       "category": "faq",
-      "notes": "FAQ question; the search state stays unchanged and the results are the empty search's top 10.",
+      "notes": "FAQ question; the search state stays unchanged and the results are the empty search's top 10. answer_faq must return FAQ 1 (Are flights included?).",
       "page_state": {},
       "turns": [
         {
           "message": "are flights included?",
           "expected_state": {},
           "expected_trip_ids": [12, 9, 21, 17, 3, 45, 24, 11, 46, 2],
-          "expected_labels": []
+          "expected_labels": [],
+          "expected_faq_ids": [1]
         }
       ]
     },
@@ -267,7 +281,7 @@
     {
       "id": "clear-dates",
       "category": "refinement",
-      "notes": "Refinement 'clear': 'any dates' clears date_from and date_to and keeps Beach Life. The prompt's Patch clears only the two dates, so date_mode stays 'start' (it has no effect without dates).",
+      "notes": "Refinement 'clear': 'any dates' clears date_from and date_to and keeps Beach Life. Clearing both dates resets date_mode to its default.",
       "page_state": {},
       "turns": [
         {
@@ -283,7 +297,7 @@
         },
         {
           "message": "forget the dates, any time is fine",
-          "expected_state": {"date_mode": "start", "travel_types": ["Beach Life"]},
+          "expected_state": {"travel_types": ["Beach Life"]},
           "expected_trip_ids": [35, 50, 29, 16, 10],
           "expected_labels": []
         }
@@ -490,7 +504,7 @@
     {
       "id": "text-snorkelling",
       "category": "text-vs-travel-types",
-      "notes": "Snorkelling is an activity with no travel type: it goes in text with synonyms, travel_types stays empty.",
+      "notes": "Snorkelling is an activity with no travel type: it goes in text with synonyms, travel_types stays empty. Results depend on the synonyms, so the turn checks must_include: trips whose title, short description, description or highlights name snorkelling and that stay in the results across plausible synonym sets. must_not_include: Beach Life trips that never mention snorkelling (Albania 360°, Cape Verde Beach Life), which show up if the model maps it to the Beach Life travel type.",
       "page_state": {},
       "turns": [
         {
@@ -499,7 +513,8 @@
             "text": "snorkelling",
             "text_synonyms": ["snorkel", "snorkeling", "reef"]
           },
-          "expected_trip_ids": [39, 18, 19, 16, 24, 38, 34, 50, 29],
+          "must_include": [39, 18, 19, 16, 24, 50, 29],
+          "must_not_include": [10, 35],
           "expected_labels": []
         }
       ]
@@ -507,7 +522,7 @@
     {
       "id": "text-christmas-markets",
       "category": "text-vs-travel-types",
-      "notes": "'Christmas markets' is not a travel type (Special events and Local traditions are close but not named): it goes in text with synonyms.",
+      "notes": "'Christmas markets' is not a travel type (Special events and Local traditions are close but not named): it goes in text with synonyms. Results depend on the synonyms, so the turn checks must_include: the trips that name Christmas markets (Balkan Christmas Markets, Strasbourg and Colmar, Copenhagen). Odd 'market' matches (Nepal, Korea...) are in neither list. Must_not_include are unrelated trips at the top of the unfiltered search (Morocco Express, Iceland, Sweden, Transylvania Express), which show up if the text filter is lost.",
       "page_state": {},
       "turns": [
         {
@@ -516,7 +531,8 @@
             "text": "Christmas markets",
             "text_synonyms": ["Christmas", "Advent", "festive"]
           },
-          "expected_trip_ids": [42, 14, 45, 46, 35, 28, 40, 21, 34],
+          "must_include": [42, 14, 21],
+          "must_not_include": [3, 9, 11, 17],
           "expected_labels": []
         }
       ]
@@ -524,21 +540,22 @@
     {
       "id": "faq-currency-peru",
       "category": "faq",
-      "notes": "Destination FAQ (Which currency is used in Peru?) asked from the Peru page state; the state stays unchanged.",
+      "notes": "Destination FAQ asked from the Peru page state; the state stays unchanged and answer_faq must return FAQ 48 (Which currency is used in Peru?).",
       "page_state": {"text": "Peru"},
       "turns": [
         {
           "message": "What currency do they use in Peru?",
           "expected_state": {"text": "Peru"},
           "expected_trip_ids": [20],
-          "expected_labels": []
+          "expected_labels": [],
+          "expected_faq_ids": [48]
         }
       ]
     },
     {
       "id": "faq-cancel-booking",
       "category": "faq",
-      "notes": "General FAQ (Can I cancel my booking?) with page filters set; the state stays unchanged.",
+      "notes": "General FAQ with page filters set; the state stays unchanged and answer_faq must return FAQ 4 (Can I cancel my booking?).",
       "page_state": {
         "destinations": ["Morocco"],
         "date_from": "2026-11-01",
@@ -555,7 +572,8 @@
             "date_mode": "start"
           },
           "expected_trip_ids": [3],
-          "expected_labels": []
+          "expected_labels": [],
+          "expected_faq_ids": [4]
         }
       ]
     }
