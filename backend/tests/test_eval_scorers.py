@@ -2,16 +2,21 @@ from datetime import date, timedelta
 
 import pytest
 
+from agent.trace import ToolCallTrace
 from catalog import Catalog, Departure, SalesStatus, Trip, get_catalog
+from evals.cases import Turn
 from evals.scorers import (
     TurnScores,
     aggregate,
     alternatives_match,
+    faq_match,
     leaks,
     score_turn,
     state_exact,
     state_field_accuracy,
+    trip_order,
     trip_recall,
+    trip_violations,
 )
 from search.response import AlternativeOut, SearchResponse
 from search.results import Constraint
@@ -76,6 +81,54 @@ def test_state_field_accuracy_counts_only_set_fields(
 )
 def test_trip_recall(expected_ids: list, actual_ids: list, score: float) -> None:
     assert trip_recall(expected_ids, actual_ids) == score
+
+
+@pytest.mark.parametrize(
+    ("must_not_include", "actual_ids", "count"),
+    [([], [1, 2], 0), ([3], [1, 2], 0), ([2, 3, 9], [1, 2, 3], 2)],
+)
+def test_trip_violations_count_forbidden_trips_returned(
+    must_not_include: list, actual_ids: list, count: int
+) -> None:
+    assert trip_violations(must_not_include, actual_ids) == count
+
+
+@pytest.mark.parametrize(
+    ("expected_ids", "actual_ids", "score"),
+    [([8, 28, 15], [8, 28, 15], 1), ([8, 28, 15], [28, 8, 15], 0), ([8], [8, 2], 0)],
+)
+def test_trip_order_needs_the_exact_sequence(
+    expected_ids: list, actual_ids: list, score: int
+) -> None:
+    assert trip_order(expected_ids, actual_ids) == score
+
+
+def _call(name: str, faq_ids: list[int], is_error: bool = False) -> ToolCallTrace:
+    return ToolCallTrace(
+        name=name,
+        arguments={},
+        is_error=is_error,
+        error=None,
+        duration_ms=1.0,
+        faq_ids=faq_ids,
+    )
+
+
+@pytest.mark.parametrize(
+    ("calls", "score"),
+    [
+        ([_call("answer_faq", [48, 7, 6])], 1),
+        ([_call("answer_faq", [7]), _call("answer_faq", [48])], 1),
+        ([_call("answer_faq", [7, 6])], 0),
+        ([_call("update_search_state", [])], 0),
+        ([], 0),
+    ],
+    ids=["returned", "across-calls", "wrong-faqs", "no-faq-call", "no-call"],
+)
+def test_faq_match_needs_answer_faq_to_return_the_expected_ids(
+    calls: list, score: int
+) -> None:
+    assert faq_match([48], calls) == score
 
 
 @pytest.mark.parametrize(
@@ -184,6 +237,27 @@ def test_planted_leak_is_counted(
     assert leaks(response, catalog, TODAY) == 1
 
 
+@pytest.mark.parametrize(
+    "shown",
+    [
+        _dep("x", status=SalesStatus.SOLD_OUT),
+        _dep("x", seats_left=0),
+        _dep("x", start=TODAY - timedelta(days=1)),
+    ],
+    ids=["sold-out", "zero-seats", "past"],
+)
+def test_shown_departure_that_is_bookable_rejects_is_a_leak(
+    base_trip: Trip, shown: Departure
+) -> None:
+    # The catalog holds a clean "x", so only the is_bookable check on the
+    # departure as shown can flag it.
+    response, catalog = _setup(base_trip, _dep("x"))
+    trip = response.results[0]
+    response.results[0] = trip.model_copy(update={"departures": [_dep("ok"), shown]})
+
+    assert leaks(response, catalog, TODAY) == 1
+
+
 def test_travelers_above_seats_left_is_a_leak(base_trip: Trip) -> None:
     response, catalog = _setup(base_trip, _dep("x", seats_left=2), travelers=3)
     assert leaks(response, catalog, TODAY) == 1
@@ -194,15 +268,24 @@ def test_departure_missing_from_catalog_is_a_leak(base_trip: Trip) -> None:
     assert leaks(response, Catalog(trips=(), faqs=()), TODAY) == 2
 
 
+def _turn(**fields: object) -> Turn:
+    return Turn.model_validate(
+        {"message": "m", "expected_state": {}, "expected_labels": []} | fields
+    )
+
+
 def test_score_turn_bundles_every_score(base_trip: Trip) -> None:
     response, catalog = _setup(
         base_trip, _dep("x", status=SalesStatus.SOLD_OUT), in_alternative=True
     )
     scores = score_turn(
-        expected_state=SearchState(travelers=2),
-        expected_trip_ids=[],
-        expected_labels=["Change dates"],
+        turn=_turn(
+            expected_state={"travelers": 2},
+            expected_trip_ids=[],
+            expected_labels=["Change dates"],
+        ),
         response=response,
+        tool_calls=[],
         catalog=catalog,
         today=TODAY,
     )
@@ -210,32 +293,93 @@ def test_score_turn_bundles_every_score(base_trip: Trip) -> None:
         state_exact=0,
         state_field_accuracy=0.0,
         trip_recall=1.0,
+        trip_violations=0,
+        trip_order=None,
         alternatives_match=1,
+        faq_match=None,
         leaks=1,
     )
 
 
-def test_aggregate_takes_means_and_sums_leaks() -> None:
+def test_score_turn_uses_must_include_and_must_not_include(base_trip: Trip) -> None:
+    response, catalog = _setup(base_trip, _dep("x"))
+    shown = response.results[0].id
+
+    scores = score_turn(
+        turn=_turn(must_include=[shown, 999], must_not_include=[shown]),
+        response=response,
+        tool_calls=[],
+        catalog=catalog,
+        today=TODAY,
+    )
+
+    assert (scores.trip_recall, scores.trip_violations) == (0.5, 1)
+
+
+def test_score_turn_checks_order_only_in_sort_cases(base_trip: Trip) -> None:
+    response, catalog = _setup(base_trip, _dep("x"))
+    shown = response.results[0].id
+    turn = _turn(expected_state={"sort": "rating"}, expected_trip_ids=[shown])
+
+    scores = score_turn(
+        turn=turn, response=response, tool_calls=[], catalog=catalog, today=TODAY
+    )
+
+    assert scores.trip_order == 1
+
+
+def test_score_turn_scores_faqs_only_when_expected(base_trip: Trip) -> None:
+    response, catalog = _setup(base_trip, _dep("x"))
+    turn = _turn(expected_trip_ids=[], expected_faq_ids=[4])
+
+    scores = score_turn(
+        turn=turn,
+        response=response,
+        tool_calls=[_call("answer_faq", [4, 8])],
+        catalog=catalog,
+        today=TODAY,
+    )
+
+    assert scores.faq_match == 1
+
+
+def _scores(**fields: object) -> TurnScores:
+    base = {
+        "state_exact": 1,
+        "state_field_accuracy": 1.0,
+        "trip_recall": 1.0,
+        "trip_violations": 0,
+        "alternatives_match": 1,
+        "leaks": 0,
+    }
+    return TurnScores.model_validate(base | fields)
+
+
+def test_aggregate_takes_means_and_sums_counts() -> None:
     turns = [
-        TurnScores(
-            state_exact=1,
-            state_field_accuracy=1.0,
-            trip_recall=1.0,
-            alternatives_match=1,
-            leaks=0,
-        ),
-        TurnScores(
+        _scores(trip_order=1, faq_match=None),
+        _scores(
             state_exact=0,
             state_field_accuracy=0.5,
             trip_recall=0.0,
+            trip_violations=2,
+            trip_order=0,
             alternatives_match=0,
             leaks=3,
         ),
+        _scores(faq_match=1),
     ]
     assert aggregate(turns) == TurnScores(
-        state_exact=0.5,
-        state_field_accuracy=0.75,
-        trip_recall=0.5,
-        alternatives_match=0.5,
+        state_exact=2 / 3,
+        state_field_accuracy=2.5 / 3,
+        trip_recall=2 / 3,
+        trip_violations=2,
+        trip_order=0.5,
+        alternatives_match=2 / 3,
+        faq_match=1.0,
         leaks=3,
     )
+
+
+def test_aggregate_of_scores_that_never_apply_is_none() -> None:
+    assert aggregate([_scores(), _scores()]).trip_order is None

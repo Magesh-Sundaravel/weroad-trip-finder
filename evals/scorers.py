@@ -3,10 +3,13 @@
 from datetime import date
 from statistics import mean
 
-from catalog import Catalog, SalesStatus
+from agent.trace import ToolCallTrace
+from catalog import Catalog, SalesStatus, is_bookable
 from pydantic import BaseModel
 from search.response import SearchResponse
 from search.state import SearchState
+
+from evals.cases import Turn
 
 _HIDDEN_STATUSES = {
     SalesStatus.SOLD_OUT,
@@ -89,6 +92,46 @@ def trip_recall(expected_ids: list[int], actual_ids: list[int]) -> float:
     return len(set(expected_ids) & set(actual_ids)) / len(set(expected_ids))
 
 
+def trip_violations(must_not_include: list[int], actual_ids: list[int]) -> int:
+    """Count the forbidden trips found in the actual results.
+
+    Args:
+        must_not_include: Trip IDs the turn must not return.
+        actual_ids: Trip IDs in the response's results.
+
+    Returns:
+        The number of forbidden trips returned; it should be 0.
+    """
+    return len(set(must_not_include) & set(actual_ids))
+
+
+def trip_order(expected_ids: list[int], actual_ids: list[int]) -> int:
+    """Score 1 when the results are exactly the expected trips, in order.
+
+    Args:
+        expected_ids: Trip IDs in the expected order (a sort case).
+        actual_ids: Trip IDs in the response's results.
+
+    Returns:
+        1 or 0.
+    """
+    return int(expected_ids == actual_ids)
+
+
+def faq_match(expected_faq_ids: list[int], tool_calls: list[ToolCallTrace]) -> int:
+    """Score 1 when `answer_faq` returned every expected FAQ during the turn.
+
+    Args:
+        expected_faq_ids: FAQ IDs the turn should surface; not empty.
+        tool_calls: The turn's tool calls.
+
+    Returns:
+        1 or 0; 0 when `answer_faq` wasn't called.
+    """
+    returned = {i for c in tool_calls if c.name == "answer_faq" for i in c.faq_ids}
+    return int(set(expected_faq_ids) <= returned)
+
+
 def alternatives_match(expected_labels: list[str], actual_labels: list[str]) -> int:
     """Score 1 when the Alternative labels equal the expected ones, in order.
 
@@ -118,9 +161,12 @@ def _is_leak(
 def leaks(response: SearchResponse, catalog: Catalog, today: date) -> int:
     """Count shown departures that aren't bookable (Leaks).
 
-    Checks the results and every Alternative's results against the raw catalog
-    fields, on purpose without the bookable module. A departure missing from
-    the catalog counts as a Leak.
+    Checks the results and every Alternative's results two ways; either
+    failing makes a Leak, counted once per departure:
+    - the raw catalog fields, on purpose without the bookable module (also
+      travelers above seats left); a departure missing from the catalog
+      counts as a Leak;
+    - `is_bookable` on the departure as the response shows it.
 
     Args:
         response: The turn's response; its state gives the travelers count.
@@ -133,74 +179,105 @@ def leaks(response: SearchResponse, catalog: Catalog, today: date) -> int:
     trips = response.results + [t for a in response.alternatives for t in a.results]
     travelers = response.state.travelers
     return sum(
-        _is_leak(d.id, catalog, today, travelers) for t in trips for d in t.departures
+        _is_leak(d.id, catalog, today, travelers) or not is_bookable(d, today)
+        for t in trips
+        for d in t.departures
     )
 
 
 class TurnScores(BaseModel):
     """Scores for one turn, or a run's aggregate of them.
 
+    A score that doesn't apply to a turn is None; a run's mean skips Nones.
+
     Attributes:
         state_exact: 0/1 per turn; mean over a run.
         state_field_accuracy: 0-1 per turn; mean over a run.
-        trip_recall: 0-1 per turn; mean over a run.
+        trip_recall: 0-1 per turn, over `expected_trip_ids` or `must_include`;
+            mean over a run.
+        trip_violations: `must_not_include` trips returned per turn; sum over
+            a run.
+        trip_order: 0/1 for sort cases only, else None; mean over a run.
         alternatives_match: 0/1 per turn; mean over a run.
+        faq_match: 0/1 for turns with `expected_faq_ids`, else None; mean
+            over a run.
         leaks: Leak count per turn; sum over a run.
     """
 
     state_exact: float
     state_field_accuracy: float
     trip_recall: float
+    trip_violations: int
+    trip_order: float | None = None
     alternatives_match: float
+    faq_match: float | None = None
     leaks: int
 
 
 def score_turn(
     *,
-    expected_state: SearchState,
-    expected_trip_ids: list[int],
-    expected_labels: list[str],
+    turn: Turn,
     response: SearchResponse,
+    tool_calls: list[ToolCallTrace],
     catalog: Catalog,
     today: date,
 ) -> TurnScores:
     """Judge one turn against its expectations.
 
     Args:
-        expected_state: The expected state after the turn.
-        expected_trip_ids: Trip IDs the results should contain.
-        expected_labels: Expected Alternative labels, in order.
+        turn: The golden turn, with its expectations.
         response: The turn's response.
+        tool_calls: The turn's tool calls (`TurnResult.tool_calls`).
         catalog: The source catalog.
         today: Demo today.
 
     Returns:
         Every score for the turn.
     """
+    actual_ids = [t.id for t in response.results]
+    sort_case = turn.expected_state.sort is not None
     return TurnScores(
-        state_exact=state_exact(expected_state, response.state),
-        state_field_accuracy=state_field_accuracy(expected_state, response.state),
-        trip_recall=trip_recall(expected_trip_ids, [t.id for t in response.results]),
+        state_exact=state_exact(turn.expected_state, response.state),
+        state_field_accuracy=state_field_accuracy(turn.expected_state, response.state),
+        trip_recall=trip_recall(turn.wanted_trip_ids, actual_ids),
+        trip_violations=trip_violations(turn.must_not_include, actual_ids),
+        trip_order=(
+            trip_order(turn.wanted_trip_ids, actual_ids) if sort_case else None
+        ),
         alternatives_match=alternatives_match(
-            expected_labels, [a.label for a in response.alternatives]
+            turn.expected_labels, [a.label for a in response.alternatives]
+        ),
+        faq_match=(
+            faq_match(turn.expected_faq_ids, tool_calls)
+            if turn.expected_faq_ids
+            else None
         ),
         leaks=leaks(response, catalog, today),
     )
 
 
+def _mean(values: list[float | None]) -> float | None:
+    present = [v for v in values if v is not None]
+    return mean(present) if present else None
+
+
 def aggregate(turns: list[TurnScores]) -> TurnScores:
-    """Combine a run's turn scores: means, except `leaks`, which is summed.
+    """Combine a run's turn scores: means, except the counts, which are summed.
 
     Args:
         turns: At least one turn's scores.
 
     Returns:
-        The run-level scores.
+        The run-level scores; `trip_order` and `faq_match` are None when no
+        turn had them.
     """
     return TurnScores(
         state_exact=mean(t.state_exact for t in turns),
         state_field_accuracy=mean(t.state_field_accuracy for t in turns),
         trip_recall=mean(t.trip_recall for t in turns),
+        trip_violations=sum(t.trip_violations for t in turns),
+        trip_order=_mean([t.trip_order for t in turns]),
         alternatives_match=mean(t.alternatives_match for t in turns),
+        faq_match=_mean([t.faq_match for t in turns]),
         leaks=sum(t.leaks for t in turns),
     )

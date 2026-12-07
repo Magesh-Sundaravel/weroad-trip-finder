@@ -205,7 +205,7 @@ def test_the_turn_span_carries_the_turn_input_output_and_metadata(
     assert response.alternatives
     assert metadata == {
         "turn_id": response.turn_id,
-        "prompt_version": "v1",
+        "prompt_version": "v2",
         "requested_model": "claude-haiku-5-5",
         "answered_model": "claude-haiku-5-5-20261201",
         "effort": "low",

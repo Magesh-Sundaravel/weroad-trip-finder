@@ -6,7 +6,7 @@ text-search tokenizer and stemmer, so "sharing" meets "shared" here as in search
 
 from collections.abc import Sequence
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from catalog import Faq
 from search.text import stems
@@ -28,11 +28,13 @@ class FaqAnswer(BaseModel):
     """One FAQ returned to the model.
 
     Attributes:
+        id: The FAQ's id; kept out of the JSON sent to the model.
         title: The FAQ question.
         body: The answer text.
         url: Link to the FAQ on WeRoad's support site.
     """
 
+    id: int = Field(exclude=True)
     title: str
     body: str
     url: str
@@ -71,4 +73,7 @@ def lookup(
     terms = set(stems(question)) - _STOPWORDS
     scored = [(s, f) for f in candidates if (s := _score(f, terms)) > 0]
     scored.sort(key=lambda sf: (-sf[0], sf[1].id))
-    return [FaqAnswer(title=f.title, body=f.body, url=f.url) for _, f in scored[:TOP_N]]
+    return [
+        FaqAnswer(id=f.id, title=f.title, body=f.body, url=f.url)
+        for _, f in scored[:TOP_N]
+    ]

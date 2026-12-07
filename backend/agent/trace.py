@@ -19,6 +19,7 @@ class ToolCallTrace(BaseModel):
         is_error: True when the tool rejected the call.
         error: The error text sent back to the model, if any.
         duration_ms: Time spent running the tool.
+        faq_ids: IDs of the FAQs `answer_faq` returned, best first.
     """
 
     name: str
@@ -26,6 +27,7 @@ class ToolCallTrace(BaseModel):
     is_error: bool
     error: str | None
     duration_ms: float
+    faq_ids: list[int] = []
 
 
 class LLMCallTrace(BaseModel):

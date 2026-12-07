@@ -220,6 +220,11 @@ def apply_patch(
     defaults = SearchState().model_dump(mode="json")
     for field in patch.clear:
         merged[field] = defaults[field]
+    dates = ("date_from", "date_to")
+    unset_a_date = any(f in patch.clear or f in patch.set for f in dates)
+    if unset_a_date and all(merged[f] is None for f in dates):
+        # The Patch removed the window; date_mode has no effect without one.
+        merged["date_mode"] = defaults["date_mode"]
 
     try:
         new = SearchState.model_validate(merged)

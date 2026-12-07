@@ -3,6 +3,7 @@ from string import Template
 
 from agent import vocab
 from catalog import Catalog
+from catalog.continents import DESTINATIONS_BY_REGION
 
 PROMPTS_DIR = Path(__file__).parent / "prompts"
 
@@ -28,6 +29,10 @@ def render_system_prompt(catalog: Catalog, version: str) -> str:
     return template.substitute(
         destinations=destinations,
         continents=", ".join(vocab.continents(catalog)),
+        regions="\n".join(
+            f"- {region} → destinations {', '.join(dests)}"
+            for region, dests in DESTINATIONS_BY_REGION.items()
+        ),
         travel_types=", ".join(vocab.travel_types(catalog)),
         moods=", ".join(vocab.moods(catalog)),
         mood_levels=", ".join(

@@ -59,7 +59,9 @@ def run(ctx: TurnContext, args: dict[str, Any]) -> ToolOutcome:
     faqs = lookup(ctx.catalog.faqs, str(args.get("question", "")), destination)
     if not faqs:
         return ToolOutcome(NO_COVERAGE)
-    return ToolOutcome(FaqsFound(faqs=faqs).model_dump_json())
+    return ToolOutcome(
+        FaqsFound(faqs=faqs).model_dump_json(), faq_ids=tuple(f.id for f in faqs)
+    )
 
 
 TOOL = Tool(

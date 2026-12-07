@@ -5,7 +5,7 @@ Conversational search assistant for WeRoad's trip search page: the user refines 
 ## Language
 
 **date_mode**:
-A `SearchState` field set by the LLM that says how the date window applies to a departure: `fit` (the whole departure lies inside the window; default for exact days) or `start` (only the starting date lies inside it; for vague dates).
+A `SearchState` field that says how the date window applies to a departure: `fit` (the whole departure lies inside the window; the default, and what exact days typed in chat give) or `start` (only the starting date lies inside it; for vague dates in chat and for dates from the search page's date picker). Clearing both dates resets it to `fit`.
 _Avoid_: date type, date match
 
 **Alternative**:
