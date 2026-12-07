@@ -1,8 +1,9 @@
 """One chat turn: the tool-calling loop and the response built by code (ADR-0008)."""
 
+import time
 import uuid
 from dataclasses import dataclass
-from datetime import date
+from datetime import UTC, date, datetime
 from typing import Any, Literal
 
 from anthropic.types import Message
@@ -12,6 +13,15 @@ from agent.client import LLMClient
 from agent.context import TurnContext
 from agent.prompt import render_system_prompt
 from agent.tools import run_tool, tool_params
+from agent.trace import (
+    LLMCallTrace,
+    Price,
+    ToolCallTrace,
+    TraceRecord,
+    TraceTotals,
+    cost_usd,
+    price_for,
+)
 from catalog import Catalog
 from config import Settings
 from search import SearchState, search
@@ -65,9 +75,15 @@ class ChatResponse(SearchResponse):
 
 @dataclass(frozen=True)
 class TurnResult:
-    """What one turn returns (the trace is added by a later ticket)."""
+    """What one turn returns.
+
+    Attributes:
+        response: The chat response.
+        trace: The trace record of the turn, with the same turn id.
+    """
 
     response: ChatResponse
+    trace: TraceRecord
 
 
 class LoopLimitError(RuntimeError):
@@ -83,21 +99,28 @@ class Agent:
         settings: Model, effort and prompt version.
         system_prompt: The rendered, byte-stable system prompt.
         tools: The tool definitions sent with every request.
+        price: Price of the configured model, for the trace's cost.
     """
 
     catalog: Catalog
     settings: Settings
     system_prompt: str
     tools: list[dict[str, Any]]
+    price: Price
 
 
 def build_agent(catalog: Catalog, settings: Settings) -> Agent:
-    """Render the prompt and tool definitions once, for the process."""
+    """Render the prompt and tool definitions once, for the process.
+
+    Raises:
+        ValueError: The configured model has no price (a startup error).
+    """
     return Agent(
         catalog=catalog,
         settings=settings,
         system_prompt=render_system_prompt(catalog, settings.prompt_version),
         tools=tool_params(catalog),
+        price=price_for(settings.llm_model),
     )
 
 
@@ -116,6 +139,10 @@ def _user_message(message: str, state: SearchState, today: date) -> dict[str, An
         f"User message: {message}"
     )
     return {"role": "user", "content": content}
+
+
+def _ms_since(start: float) -> float:
+    return (time.perf_counter() - start) * 1000
 
 
 def _text(msg: Message) -> str:
@@ -138,16 +165,22 @@ async def run_turn(
         today: Demo today.
 
     Returns:
-        The turn result holding the chat response.
+        The chat response and the trace record of the turn.
 
     Raises:
         LoopLimitError: The model was still calling tools after MAX_LLM_CALLS.
     """
+    started = time.perf_counter()
+    timestamp = datetime.now(UTC)
+    llm_calls: list[LLMCallTrace] = []
+    tool_calls: list[ToolCallTrace] = []
     ctx = TurnContext(state=request.state, catalog=agent.catalog, today=today)
     messages = _history(request.history) + [
         _user_message(request.message, request.state, today)
     ]
+    cost = 0.0
     for _ in range(MAX_LLM_CALLS):
+        call_started = time.perf_counter()
         msg = await client.messages.create(
             model=agent.settings.llm_model,
             max_tokens=MAX_TOKENS,
@@ -164,13 +197,25 @@ async def run_turn(
             cache_control=_EPHEMERAL,
             messages=messages,
         )
+        llm_calls.append(LLMCallTrace.from_message(msg, _ms_since(call_started)))
+        cost += cost_usd(msg.usage, agent.price)
         messages.append(msg.to_param())
         calls = [b for b in msg.content if b.type == "tool_use"]
         if not calls:
             break
         results = []
         for call in calls:
+            tool_started = time.perf_counter()
             outcome = run_tool(ctx, call.name, call.input)
+            tool_calls.append(
+                ToolCallTrace(
+                    name=call.name,
+                    arguments=call.input,
+                    is_error=outcome.is_error,
+                    error=outcome.content if outcome.is_error else None,
+                    duration_ms=_ms_since(tool_started),
+                )
+            )
             results.append(
                 {
                     "type": "tool_result",
@@ -190,4 +235,28 @@ async def run_turn(
         degraded=False,
         turn_id=uuid.uuid4().hex,
     )
-    return TurnResult(response=response)
+    trace = TraceRecord(
+        turn_id=response.turn_id,
+        timestamp=timestamp,
+        prompt_version=agent.settings.prompt_version,
+        requested_model=agent.settings.llm_model,
+        answered_model=llm_calls[-1].model if llm_calls else None,
+        effort=agent.settings.llm_effort,
+        user_message=request.message,
+        state_before=request.state,
+        state_after=response.state,
+        tool_calls=tool_calls,
+        llm_calls=llm_calls,
+        result_trip_ids=[t.id for t in response.results],
+        alternative_labels=[a.label for a in response.alternatives],
+        degraded=response.degraded,
+        totals=TraceTotals(
+            input_tokens=sum(c.input_tokens for c in llm_calls),
+            output_tokens=sum(c.output_tokens for c in llm_calls),
+            cache_read_tokens=sum(c.cache_read_tokens for c in llm_calls),
+            cache_write_tokens=sum(c.cache_write_tokens for c in llm_calls),
+            cost_usd=cost,
+            latency_ms=_ms_since(started),
+        ),
+    )
+    return TurnResult(response=response, trace=trace)
