@@ -32,7 +32,7 @@ These are enforced in code (filters, validators, tests), never only in the promp
 | --- | --- |
 | `backend/` | Python 3.12, FastAPI, Pydantic (uv project): search, agent, FAQ, API |
 | `frontend/` | Streamlit app: search page and assistant panel, talking to the backend over HTTP |
-| `evals/` | Multi-turn conversations with expected state/results, the runner, timestamped results |
+| `evals/` | Multi-turn conversations with expected state/results, the runner; run results live in Langfuse |
 | `docs/` | ADRs (`docs/adr/`), design notes, trade-offs |
 | `data/` | Read-only source data (`trips.json`, `faqs.json`) |
 

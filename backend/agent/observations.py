@@ -7,9 +7,13 @@ every Langfuse call goes through `start` or `finish`, which log and carry on.
 
 import logging
 import re
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-from agent.trace import LLMCallTrace, ToolCallTrace, TraceRecord
+from agent.trace import LLMCallTrace, ToolCallTrace
+from config import Settings
+
+if TYPE_CHECKING:  # agent.turn imports this module
+    from agent.turn import ChatRequest, TurnResult
 
 logger = logging.getLogger(__name__)
 
@@ -50,32 +54,36 @@ def tool_fields(call: ToolCallTrace) -> dict[str, Any]:
     return fields
 
 
-def turn_fields(record: TraceRecord, reply: str) -> dict[str, Any]:
+def turn_fields(
+    settings: Settings, request: "ChatRequest", result: "TurnResult"
+) -> dict[str, Any]:
     """Map a turn to the fields of its Langfuse span (the trace in `/chat`).
 
     Args:
-        record: The turn's in-memory record.
-        reply: The message the turn returned.
+        settings: The settings the turn ran with (model, effort, prompt).
+        request: The turn's request: message and state before.
+        result: What the turn returned, with its in-memory LLM calls.
     """
+    response = result.response
     return {
         "input": {
-            "message": record.user_message,
-            "state_before": record.state_before.model_dump(mode="json"),
+            "message": request.message,
+            "state_before": request.state.model_dump(mode="json"),
         },
         "output": {
-            "message": reply,
-            "state_after": record.state_after.model_dump(mode="json"),
+            "message": response.message,
+            "state_after": response.state.model_dump(mode="json"),
         },
         "metadata": {
-            "turn_id": record.turn_id,
-            "prompt_version": record.prompt_version,
-            "requested_model": record.requested_model,
-            "answered_model": record.answered_model,
-            "effort": record.effort,
-            "result_trip_ids": record.result_trip_ids,
-            "alternative_labels": record.alternative_labels,
-            "degraded": record.degraded,
-            "degraded_reason": record.degraded_reason,
+            "turn_id": response.turn_id,
+            "prompt_version": settings.prompt_version,
+            "requested_model": settings.llm_model,
+            "answered_model": result.llm_calls[-1].model if result.llm_calls else None,
+            "effort": settings.llm_effort,
+            "result_trip_ids": [t.id for t in response.results],
+            "alternative_labels": [a.label for a in response.alternatives],
+            "degraded": response.degraded,
+            "degraded_reason": result.degraded_reason,
         },
     }
 

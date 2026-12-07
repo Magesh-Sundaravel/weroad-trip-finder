@@ -4,7 +4,7 @@ import logging
 import time
 import uuid
 from dataclasses import dataclass
-from datetime import UTC, date, datetime
+from datetime import date
 from typing import Any, Literal
 
 import anthropic
@@ -23,17 +23,7 @@ from agent.observations import (
 )
 from agent.prompt import render_system_prompt
 from agent.tools import run_tool, tool_params
-from agent.trace import (
-    PRICES,
-    RUN_ID,
-    LLMCallTrace,
-    Price,
-    ToolCallTrace,
-    TraceRecord,
-    TraceTotals,
-    cost_usd,
-    price_for,
-)
+from agent.trace import LLMCallTrace, ToolCallTrace
 from catalog import Catalog
 from config import Settings
 from search import SearchState, search
@@ -101,12 +91,14 @@ class TurnResult:
 
     Attributes:
         response: The chat response.
-        trace: The trace record of the turn, with the same turn id.
+        llm_calls: Every LLM call that returned, in order.
+        tool_calls: Every tool call, in order.
         degraded_reason: Why the turn fell back to the degraded response, or None.
     """
 
     response: ChatResponse
-    trace: TraceRecord
+    llm_calls: list[LLMCallTrace]
+    tool_calls: list[ToolCallTrace]
     degraded_reason: DegradedReason | None = None
 
 
@@ -119,29 +111,21 @@ class Agent:
         settings: Model, effort and prompt version.
         system_prompt: The rendered, byte-stable system prompt.
         tools: The tool definitions sent with every request.
-        price: Price of the configured model; the trace's cost uses it when
-            the model that answered has no price.
     """
 
     catalog: Catalog
     settings: Settings
     system_prompt: str
     tools: list[dict[str, Any]]
-    price: Price
 
 
 def build_agent(catalog: Catalog, settings: Settings) -> Agent:
-    """Render the prompt and tool definitions once, for the process.
-
-    Raises:
-        ValueError: The configured model has no price (a startup error).
-    """
+    """Render the prompt and tool definitions once, for the process."""
     return Agent(
         catalog=catalog,
         settings=settings,
         system_prompt=render_system_prompt(catalog, settings.prompt_version),
         tools=tool_params(catalog),
-        price=price_for(settings.llm_model),
     )
 
 
@@ -201,18 +185,15 @@ async def run_turn(
             otherwise it is the trace root.
 
     Returns:
-        The chat response, the trace record of the turn and any degraded
+        The chat response, the turn's LLM and tool calls, and any degraded
         reason.
     """
-    started = time.perf_counter()
-    timestamp = datetime.now(UTC)
     llm_calls: list[LLMCallTrace] = []
     tool_calls: list[ToolCallTrace] = []
     ctx = TurnContext(state=request.state, catalog=agent.catalog, today=today)
     messages = _history(request.history) + [
         _user_message(request.message, request.state, today)
     ]
-    cost = 0.0
     reason: DegradedReason | None = None
     turn_span = start(langfuse, name="chat-turn", as_type="span")
     for _ in range(MAX_LLM_CALLS):
@@ -242,7 +223,6 @@ async def run_turn(
             break
         llm_calls.append(LLMCallTrace.from_message(msg, _ms_since(call_started)))
         finish(generation, **generation_fields(llm_calls[-1]))
-        cost += cost_usd(msg.usage, PRICES.get(msg.model, agent.price))
         if msg.stop_reason in _DEGRADED_STOP_REASONS:
             # Checked before tools run: a truncated tool call must not run.
             reason = msg.stop_reason
@@ -287,32 +267,11 @@ async def run_turn(
         degraded=reason is not None,
         turn_id=uuid.uuid4().hex,
     )
-    trace = TraceRecord(
-        turn_id=response.turn_id,
-        run_id=RUN_ID,
-        source=agent.settings.trace_source,
-        timestamp=timestamp,
-        prompt_version=agent.settings.prompt_version,
-        requested_model=agent.settings.llm_model,
-        answered_model=llm_calls[-1].model if llm_calls else None,
-        effort=agent.settings.llm_effort,
-        user_message=request.message,
-        state_before=request.state,
-        state_after=response.state,
-        tool_calls=tool_calls,
+    result = TurnResult(
+        response=response,
         llm_calls=llm_calls,
-        result_trip_ids=[t.id for t in response.results],
-        alternative_labels=[a.label for a in response.alternatives],
-        degraded=response.degraded,
+        tool_calls=tool_calls,
         degraded_reason=reason,
-        totals=TraceTotals(
-            input_tokens=sum(c.input_tokens for c in llm_calls),
-            output_tokens=sum(c.output_tokens for c in llm_calls),
-            cache_read_tokens=sum(c.cache_read_tokens for c in llm_calls),
-            cache_write_tokens=sum(c.cache_write_tokens for c in llm_calls),
-            cost_usd=cost,
-            latency_ms=_ms_since(started),
-        ),
     )
-    finish(turn_span, **turn_fields(trace, response.message))
-    return TurnResult(response=response, trace=trace, degraded_reason=reason)
+    finish(turn_span, **turn_fields(agent.settings, request, result))
+    return result
