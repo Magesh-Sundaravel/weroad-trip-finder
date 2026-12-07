@@ -16,6 +16,10 @@ _Avoid_: fallback, suggestion, relaxed result
 One dated run of a trip, with its own dates, price, sales status and seats. Each trip has several. The source data calls it a `tour`.
 _Avoid_: tour, date, session
 
+**Leak**:
+A **Departure** shown to the user, in results or an **Alternative**, that isn't bookable. It breaks product rule 1; the count must always be 0.
+_Avoid_: sold-out bug, bad result
+
 **Relaxation**:
 Dropping one constraint of the **SearchState** and ranking the remaining trips by their distance to it, so a zero-results search can still produce an **Alternative**. One constraint at a time, never chained.
 _Avoid_: widening, loosening, fallback
