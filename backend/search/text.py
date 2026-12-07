@@ -31,6 +31,18 @@ def _stem(word: str) -> str:
     return word
 
 
+def stems(text: str) -> list[str]:
+    """Tokenize `text` and stem each word, as text search does.
+
+    Args:
+        text: Any text.
+
+    Returns:
+        The stemmed words in order, duplicates kept.
+    """
+    return [_stem(w) for w in _tokenize(text)]
+
+
 def search_terms(state: SearchState) -> tuple[str, ...]:
     """Return the distinct text terms: phrase tokens plus synonym tokens.
 
