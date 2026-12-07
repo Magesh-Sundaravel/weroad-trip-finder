@@ -255,9 +255,9 @@ async def run_turn(
 
     if reason is not None:
         logger.warning("degraded turn: %s", reason)
-    found = build_response(ctx.state, search(ctx.state, agent.catalog, today))
+    final = build_response(ctx.state, search(ctx.state, agent.catalog, today))
     response = ChatResponse(
-        **dict(found),
+        **dict(final),
         message=DEGRADED_MESSAGE if reason else _text(msg),
         degraded=reason is not None,
         turn_id=uuid.uuid4().hex,

@@ -63,14 +63,7 @@ def run(ctx: TurnContext, args: dict[str, Any]) -> ToolOutcome:
         moods=trip.moods,
         rating=trip.rating,
         departures=[
-            DepartureSummary(
-                id=d.id,
-                start_date=d.start_date,
-                end_date=d.end_date,
-                price_eur=d.price_eur,
-                sales_status=d.sales_status,
-                seats_left=d.seats_left,
-            )
+            DepartureSummary.from_departure(d)
             for d in bookable_departures(trip, ctx.today)
         ],
     )
