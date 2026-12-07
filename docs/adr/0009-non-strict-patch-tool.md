@@ -6,7 +6,7 @@
 ## Decision
 - `update_search_state` is sent with `strict: false`. Its schema still lists the catalog enums (sorted) and `additionalProperties: false`, so the model sees the valid values.
 - Code is the gate: it rejects unknown operations and fields, merges the Patch, and re-validates the whole state (model validation plus `check_against`). On failure the tool returns an error that names the problem and the valid options, and the state is unchanged (ADR-0008).
-- The other tools (`search_trips`, `get_trip_details`, `answer_faq`) have few parameters and stay strict. `strict` is a per-tool field in the registry.
+- The other tools (`get_trip_details`, `answer_faq`; ADR-0011 removed `search_trips`) have few parameters and stay strict. `strict` is a per-tool field in the registry.
 
 ## Considered Options
 - **Strict with an array of op objects**: fewer optional fields, but a less natural shape for the model, and still near the limits once moods are added.

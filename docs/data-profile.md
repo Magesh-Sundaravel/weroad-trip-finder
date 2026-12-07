@@ -146,8 +146,7 @@ Rule 1 and Demo today are always on, never in the state. Alternatives returned a
 ## 13. Tools
 | Tool | Inputs | Returns |
 |---|---|---|
-| `update_search_state` | `patch` (partial `SearchState`, plus fields to clear) | the new full state |
-| `search_trips` | `state`, `limit` | trips with bookable departures, `alternatives: [{label, kept, changed, trips}]` (empty unless strict search found nothing), count |
+| `update_search_state` | `patch` (partial `SearchState`, plus fields to clear; empty to re-search, ADR-0011) | the new full state, plus trips with bookable departures, `alternatives: [{label, kept, changed, trips}]` (empty unless strict search found nothing), count |
 | `get_trip_details` | `trip_id` | description, itinerary, moods, rating, all bookable departures |
 | `answer_faq` | `question`, optional `destination` | up to 3 FAQs (title, body, url), or "no coverage" |
 
