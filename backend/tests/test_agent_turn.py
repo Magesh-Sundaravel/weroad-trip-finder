@@ -1,11 +1,12 @@
 import asyncio
 import json
+from typing import Any
 
 import anthropic
 import httpx2
 import pytest
 
-from agent import DEGRADED_MESSAGE, ChatRequest, build_agent, run_turn
+from agent import DEGRADED_MESSAGE, Agent, ChatRequest, build_agent, run_turn
 from catalog import load_catalog
 from config import Settings
 from search import SearchState, search
@@ -317,6 +318,27 @@ def test_invalid_operation_is_a_tool_error_and_keeps_the_state(
     assert "state is unchanged" in result["content"]
     assert problem in result["content"]
     assert valid_option in result["content"]
+    assert response.state == start
+
+
+@pytest.mark.parametrize(
+    "patch",
+    [
+        {"set": {"destinations": None}, "add": {"destinations": ["Vietnam"]}},
+        {"set": {"destinations": None}, "remove": {"destinations": ["Japan"]}},
+    ],
+    ids=["add-after-null", "remove-after-null"],
+)
+def test_list_op_on_a_field_nulled_by_set_is_a_tool_error(
+    agent: Agent, patch: dict[str, Any]
+) -> None:
+    start = SearchState(destinations=["Japan"], max_price=2000)
+
+    response, result = _patch_turn(agent, patch, start)
+
+    assert result["is_error"] is True
+    assert "state is unchanged" in result["content"]
+    assert "destinations" in result["content"]
     assert response.state == start
 
 

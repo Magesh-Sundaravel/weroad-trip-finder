@@ -153,6 +153,15 @@ def _check_list_op(op: str, values: dict[str, Any]) -> None:
             raise ValueError(f"{op}.{field} must be a list of values")
 
 
+def _check_still_list(op: str, field: str, value: Any) -> None:
+    """Reject add/remove on a list field that `set` replaced with a non-list."""
+    if not isinstance(value, list):
+        raise ValueError(
+            f"{op}.{field}: set.{field} made it {value!r}, not a list. "
+            f"Set {field} to a list, or don't set it in the same Patch."
+        )
+
+
 def apply_patch(
     state: SearchState, args: dict[str, Any], catalog: Catalog, today: date
 ) -> SearchState:
@@ -197,8 +206,10 @@ def apply_patch(
     if "moods" in patch.set:
         merged["moods"] = _mood_scores(patch.set["moods"])
     for field, items in patch.add.items():
+        _check_still_list("add", field, merged[field])
         merged[field] = merged[field] + [v for v in items if v not in merged[field]]
     for field, items in patch.remove.items():
+        _check_still_list("remove", field, merged[field])
         missing = [str(v) for v in items if v not in merged[field]]
         if missing:
             raise ValueError(
