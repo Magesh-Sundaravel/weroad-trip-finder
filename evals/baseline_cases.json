@@ -43,6 +43,12 @@
       "notes": "Travelers count must have 6 seats left."
     },
     {
+      "id": "no-change",
+      "initial_state": {"text": "Peru"},
+      "messages": ["what have you got?"],
+      "notes": "Asks for results without changing the state: the turn search_trips was written for."
+    },
+    {
       "id": "faq-flights",
       "initial_state": {},
       "messages": ["are flights included?"],
