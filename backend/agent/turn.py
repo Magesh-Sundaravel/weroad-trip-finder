@@ -9,10 +9,18 @@ from typing import Any, Literal
 
 import anthropic
 from anthropic.types import Message
+from langfuse import Langfuse
 from pydantic import BaseModel, ConfigDict
 
 from agent.client import LLMClient
 from agent.context import TurnContext
+from agent.observations import (
+    finish,
+    generation_fields,
+    start,
+    tool_fields,
+    turn_fields,
+)
 from agent.prompt import render_system_prompt
 from agent.tools import run_tool, tool_params
 from agent.trace import (
@@ -163,7 +171,12 @@ def _text(msg: Message) -> str:
 
 
 async def run_turn(
-    agent: Agent, request: ChatRequest, *, client: LLMClient, today: date
+    agent: Agent,
+    request: ChatRequest,
+    *,
+    client: LLMClient,
+    today: date,
+    langfuse: Langfuse | None = None,
 ) -> TurnResult:
     """Run one chat turn without HTTP; the seam for the API and evals.
 
@@ -181,6 +194,11 @@ async def run_turn(
         request: State, history and the new message.
         client: The real Anthropic client or a scripted fake.
         today: Demo today.
+        langfuse: The Langfuse client, or None for no tracing. The turn is
+            one `chat-turn` span with a generation per LLM call and a tool
+            observation per tool call. The span nests under the caller's
+            current Langfuse observation, if any (e.g. an eval case);
+            otherwise it is the trace root.
 
     Returns:
         The chat response, the trace record of the turn and any degraded
@@ -196,8 +214,10 @@ async def run_turn(
     ]
     cost = 0.0
     reason: DegradedReason | None = None
+    turn_span = start(langfuse, name="chat-turn", as_type="span")
     for _ in range(MAX_LLM_CALLS):
         call_started = time.perf_counter()
+        generation = start(turn_span, name="llm-call", as_type="generation")
         try:
             msg = await client.messages.create(
                 model=agent.settings.llm_model,
@@ -215,11 +235,13 @@ async def run_turn(
                 cache_control=_EPHEMERAL,
                 messages=messages,
             )
-        except anthropic.APIError:
+        except anthropic.APIError as exc:
             logger.exception("LLM call failed after retries")
+            finish(generation, level="ERROR", status_message=str(exc))
             reason = "api_error"
             break
         llm_calls.append(LLMCallTrace.from_message(msg, _ms_since(call_started)))
+        finish(generation, **generation_fields(llm_calls[-1]))
         cost += cost_usd(msg.usage, PRICES.get(msg.model, agent.price))
         if msg.stop_reason in _DEGRADED_STOP_REASONS:
             # Checked before tools run: a truncated tool call must not run.
@@ -232,6 +254,7 @@ async def run_turn(
         results = []
         for call in calls:
             tool_started = time.perf_counter()
+            tool_span = start(turn_span, name=call.name, as_type="tool")
             outcome = run_tool(ctx, call.name, call.input)
             tool_calls.append(
                 ToolCallTrace(
@@ -242,6 +265,7 @@ async def run_turn(
                     duration_ms=_ms_since(tool_started),
                 )
             )
+            finish(tool_span, **tool_fields(tool_calls[-1]))
             results.append(
                 {
                     "type": "tool_result",
@@ -290,4 +314,5 @@ async def run_turn(
             latency_ms=_ms_since(started),
         ),
     )
+    finish(turn_span, **turn_fields(trace, response.message))
     return TurnResult(response=response, trace=trace, degraded_reason=reason)
