@@ -22,10 +22,13 @@ Each `/chat` turn was written as one JSON line to a local daily file, with a cos
 
 ## Baseline
 
-Full golden-set run, `claude-haiku-5-5`, effort low, prompt v2 (#41).
+Full golden-set run, `claude-haiku-5-5`, effort low, prompt v2 (#41), 30 cases / 37 turns, 2026-12-07. Verdict: PASS.
 
-- Langfuse run name: `<run name>`
-- Commit: `<sha>`
-- Scores: `state_exact` <x>, `state_field_accuracy` <x>, `trip_recall` <x>, `alternatives_match` <x>, Leaks <n>
-- Latency per turn: p50 <x> s, p95 <x> s
-- Cost: $<x> per turn, $<x> total (about $0.03 expected)
+- Langfuse run name: `claude-haiku-5-5-v2-7dfd95c-20261207T210250Z`
+- Commit: `7dfd95c` (clean tree)
+- Scores: `state_exact` 0.95 (target >= 0.80), `state_field_accuracy` 0.99 (target >= 0.90), `trip_recall` 0.99 (target >= 0.90), `alternatives_match` 0.97, `trip_order` 1.00, `faq_match` 1.00, trip violations 0, Leaks 0
+- Latency per turn: p50 4.3 s, p95 5.6 s (target p95 <= 8 s)
+- Cost: $0.00093 per turn (target <= $0.001), $0.0343 total
+- Smoke run on the same commit: `smoke-20261207`, 2 cases / 3 turns, all scores 1.00, 0 Leaks, $0.00086 per turn, $0.0026 total
+
+Cost per turn ($0.00093) is close to the $0.001 target and higher than ADR-0011's $0.00052, but that figure was measured under different conditions (prompt v2 with the region list, a different case set), so it is not a like-for-like comparison; cost is the first target to watch in Phase 4b.
