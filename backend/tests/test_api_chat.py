@@ -1,8 +1,11 @@
 from datetime import date
 
+import anthropic
+import httpx2
 import pytest
 from fastapi.testclient import TestClient
 
+from agent import DEGRADED_MESSAGE
 from api.deps import get_llm_client
 from main import app
 from tests.fake_llm import ScriptedClient, reply, text, tool_use
@@ -109,3 +112,27 @@ def test_invalid_state_returns_422_without_calling_the_model(
     assert response.status_code == 422
     assert message in response.text
     assert fake.requests == []
+
+
+def test_degraded_chat_is_200_with_results_for_the_last_valid_state(
+    client: TestClient,
+) -> None:
+    request = httpx2.Request("POST", "https://api.anthropic.com/v1/messages")
+    _script(
+        reply(tool_use("update_search_state", {"set": {"max_price": 1500}})),
+        anthropic.APIConnectionError(request=request),
+    )
+
+    response = client.post(
+        "/chat", json={"state": {"destinations": ["Japan"]}, "message": "cheaper"}
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["degraded"] is True
+    assert body["message"] == DEGRADED_MESSAGE
+    assert body["state"]["destinations"] == ["Japan"]
+    assert body["state"]["max_price"] == 1500
+    search_body = client.post("/search", json={"state": body["state"]}).json()
+    assert body["results"] == search_body["results"]
+    assert body["total_trips"] == search_body["total_trips"]
