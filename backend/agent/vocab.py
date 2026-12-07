@@ -1,5 +1,8 @@
 from catalog import Catalog
 
+# Mood level → minimum mood score stored in the state (ADR-0007).
+MOOD_LEVELS = {"some": 40, "strong": 60}
+
 
 def destinations(catalog: Catalog) -> list[str]:
     """Return the catalog's destinations, sorted."""
@@ -14,6 +17,11 @@ def continents(catalog: Catalog) -> list[str]:
 def travel_types(catalog: Catalog) -> list[str]:
     """Return the catalog's travel types, sorted."""
     return sorted({tt for t in catalog.trips for tt in t.travel_types})
+
+
+def moods(catalog: Catalog) -> list[str]:
+    """Return the catalog's mood names, sorted."""
+    return sorted({m for t in catalog.trips for m in t.moods})
 
 
 def destination_labels(catalog: Catalog) -> dict[str, list[str]]:
