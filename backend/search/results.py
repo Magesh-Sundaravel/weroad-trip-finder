@@ -87,12 +87,15 @@ class SearchResult(_Result):
 
     Attributes:
         hits: Hits, cut to `limit`.
-        total: Number of matching trips before the cut.
+        total_trips: Number of matching trips before the cut; 0 if strict is empty.
+        total_departures: Matching bookable departures summed over all matching
+            trips before the cut; 0 if strict is empty.
         alternatives: Labelled alternatives; empty unless strict search is empty.
         no_results: Set only when nothing at all was found.
     """
 
     hits: tuple[TripHit, ...]
-    total: int
+    total_trips: int
+    total_departures: int
     alternatives: tuple[Alternative, ...] = ()
     no_results: NoResults | None = None
