@@ -1,0 +1,168 @@
+{
+  "cases": [
+    {
+      "id": "simple-destination",
+      "category": "parsing",
+      "notes": "One destination plus a vague season: next spring (1 March to 31 May 2027), date_mode start.",
+      "page_state": {},
+      "turns": [
+        {
+          "message": "Japan in spring",
+          "expected_state": {
+            "destinations": ["Japan"],
+            "date_from": "2027-03-01",
+            "date_to": "2027-05-31",
+            "date_mode": "start"
+          },
+          "expected_trip_ids": [2],
+          "expected_labels": []
+        }
+      ]
+    },
+    {
+      "id": "budget-mood",
+      "category": "parsing",
+      "notes": "Continent, max price and a mood in one message; 'relaxing' sets the relax mood (strong) and max_physical LOW, not a travel type (ADR-0007).",
+      "page_state": {},
+      "turns": [
+        {
+          "message": "something relaxing in Europe under €1,000",
+          "expected_state": {
+            "continents": ["Europe"],
+            "max_price": 1000,
+            "moods": {"relax": 60},
+            "max_physical": "LOW"
+          },
+          "expected_trip_ids": [21, 46, 5, 27, 14, 36, 12, 17, 37, 49],
+          "expected_labels": []
+        }
+      ]
+    },
+    {
+      "id": "cooking-then-dates",
+      "category": "refinement",
+      "notes": "Refinements accumulate; the second turn hits zero results and returns one Alternative (dropping cooking also leaves 19-24 October empty).",
+      "page_state": {},
+      "turns": [
+        {
+          "message": "only trips with a cooking class",
+          "expected_state": {
+            "text": "cooking class",
+            "text_synonyms": ["cook", "cooking", "culinary"]
+          },
+          "expected_trip_ids": [15, 19, 40, 13, 24],
+          "expected_labels": []
+        },
+        {
+          "message": "I only have 19–24 October",
+          "expected_state": {
+            "text": "cooking class",
+            "text_synonyms": ["cook", "cooking", "culinary"],
+            "date_from": "2026-10-19",
+            "date_to": "2026-10-24",
+            "date_mode": "fit"
+          },
+          "expected_trip_ids": [],
+          "expected_labels": ["Keep cooking class, change dates"]
+        }
+      ]
+    },
+    {
+      "id": "peru-cheaper",
+      "category": "page-state",
+      "notes": "Starts from the page state; the user never repeats 'Peru'. 'cheaper ones' sorts by price.",
+      "page_state": {"text": "Peru"},
+      "turns": [
+        {
+          "message": "cheaper ones",
+          "expected_state": {"text": "Peru", "sort": "price"},
+          "expected_trip_ids": [20],
+          "expected_labels": []
+        }
+      ]
+    },
+    {
+      "id": "many-filters",
+      "category": "parsing",
+      "notes": "Several filters in one message; 'October' is vague (date_mode start) and 'hiking' names the Trekking & Hiking travel type.",
+      "page_state": {},
+      "turns": [
+        {
+          "message": "Asia, under €1,500, October, with hiking",
+          "expected_state": {
+            "continents": ["Asia"],
+            "max_price": 1500,
+            "date_from": "2026-10-01",
+            "date_to": "2026-10-31",
+            "date_mode": "start",
+            "travel_types": ["Trekking & Hiking"]
+          },
+          "expected_trip_ids": [45],
+          "expected_labels": []
+        }
+      ]
+    },
+    {
+      "id": "switch-destination",
+      "category": "refinement",
+      "notes": "Second turn removes the destination set in the first; Latin America maps to the America continent.",
+      "page_state": {},
+      "turns": [
+        {
+          "message": "Japan",
+          "expected_state": {"destinations": ["Japan"]},
+          "expected_trip_ids": [2],
+          "expected_labels": []
+        },
+        {
+          "message": "forget Japan, show me Latin America",
+          "expected_state": {"continents": ["America"]},
+          "expected_trip_ids": [18, 41, 13, 33, 34, 23, 22, 50, 20, 32],
+          "expected_labels": []
+        }
+      ]
+    },
+    {
+      "id": "safari-group",
+      "category": "parsing",
+      "notes": "Safari travel type plus travelers 6: only departures with 6 seats left.",
+      "page_state": {},
+      "turns": [
+        {
+          "message": "safari for 6 people",
+          "expected_state": {"travel_types": ["Safari"], "travelers": 6},
+          "expected_trip_ids": [26, 44],
+          "expected_labels": []
+        }
+      ]
+    },
+    {
+      "id": "no-change",
+      "category": "page-state",
+      "notes": "Asks for results without changing the page state: an empty Patch re-searches it (ADR-0011).",
+      "page_state": {"text": "Peru"},
+      "turns": [
+        {
+          "message": "what have you got?",
+          "expected_state": {"text": "Peru"},
+          "expected_trip_ids": [20],
+          "expected_labels": []
+        }
+      ]
+    },
+    {
+      "id": "faq-flights",
+      "category": "faq",
+      "notes": "FAQ question; the search state stays unchanged and the results are the empty search's top 10.",
+      "page_state": {},
+      "turns": [
+        {
+          "message": "are flights included?",
+          "expected_state": {},
+          "expected_trip_ids": [12, 9, 21, 17, 3, 45, 24, 11, 46, 2],
+          "expected_labels": []
+        }
+      ]
+    }
+  ]
+}
