@@ -1,0 +1,58 @@
+{
+  "cases": [
+    {
+      "id": "simple-destination",
+      "initial_state": {},
+      "messages": ["Japan in spring"],
+      "notes": "One destination plus a vague season (date_mode start)."
+    },
+    {
+      "id": "budget-mood",
+      "initial_state": {},
+      "messages": ["something relaxing in Europe under €1,000"],
+      "notes": "Continent, max price and a mood in one message."
+    },
+    {
+      "id": "cooking-then-dates",
+      "initial_state": {},
+      "messages": ["only trips with a cooking class", "I only have 19–24 October"],
+      "notes": "Refinements accumulate; the second turn should hit zero results and return alternatives."
+    },
+    {
+      "id": "peru-cheaper",
+      "initial_state": {"text": "Peru"},
+      "messages": ["cheaper ones"],
+      "notes": "Starts from the page state; the user never repeats 'Peru'."
+    },
+    {
+      "id": "many-filters",
+      "initial_state": {},
+      "messages": ["Asia, under €1,500, October, with hiking"],
+      "notes": "Several filters in one message."
+    },
+    {
+      "id": "switch-destination",
+      "initial_state": {},
+      "messages": ["Japan", "forget Japan, show me Latin America"],
+      "notes": "Second turn removes the destination set in the first."
+    },
+    {
+      "id": "safari-group",
+      "initial_state": {},
+      "messages": ["safari for 6 people"],
+      "notes": "Travelers count must have 6 seats left."
+    },
+    {
+      "id": "no-change",
+      "initial_state": {"text": "Peru"},
+      "messages": ["what have you got?"],
+      "notes": "Asks for results without changing the state: the turn search_trips was written for."
+    },
+    {
+      "id": "faq-flights",
+      "initial_state": {},
+      "messages": ["are flights included?"],
+      "notes": "FAQ question; the search state should not change."
+    }
+  ]
+}
