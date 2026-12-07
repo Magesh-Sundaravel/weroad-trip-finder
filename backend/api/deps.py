@@ -2,6 +2,7 @@ from datetime import date
 
 from fastapi import Request
 from fastapi.exceptions import RequestValidationError
+from langfuse import Langfuse
 
 from agent import Agent, LLMClient
 from catalog import Catalog
@@ -27,6 +28,11 @@ def get_agent(request: Request) -> Agent:
 def get_llm_client(request: Request) -> LLMClient:
     """Return the LLM client the app built at startup (tests override this)."""
     return request.app.state.llm_client
+
+
+def get_langfuse(request: Request) -> Langfuse | None:
+    """Return the Langfuse client built at startup, or None when tracing is off."""
+    return request.app.state.langfuse
 
 
 def check_state(state: SearchState, catalog: Catalog) -> None:

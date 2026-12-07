@@ -1,1 +1,1 @@
-"""Langfuse setup: model prices (and, later, tracing)."""
+"""Langfuse setup: model prices and the tracing client factory."""
