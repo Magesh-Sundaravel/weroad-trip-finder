@@ -27,4 +27,4 @@ dev = [
 select = ["E", "F", "I"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["api", "catalog", "config", "main", "search"]
+known-first-party = ["agent", "api", "catalog", "config", "main", "search"]

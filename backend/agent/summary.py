@@ -1,0 +1,102 @@
+from datetime import date
+
+from pydantic import BaseModel
+
+from catalog import SalesStatus
+from search import Constraint, NoResults, SearchResult, TripHit
+
+MAX_DEPARTURES_PER_TRIP = 3
+
+
+class DepartureSummary(BaseModel):
+    """A departure as the model sees it."""
+
+    id: str
+    start_date: date
+    end_date: date
+    price_eur: int
+    sales_status: SalesStatus
+    seats_left: int
+
+
+class TripSummary(BaseModel):
+    """A trip as the model sees it, with up to 3 matching departures."""
+
+    id: int
+    title: str
+    destination: str
+    days: int
+    departures: list[DepartureSummary]
+
+
+class AlternativeSummary(BaseModel):
+    """An Alternative as the model sees it."""
+
+    label: str
+    relaxed: Constraint
+    kept: list[Constraint]
+    trips: list[TripSummary]
+
+
+class ResultsSummary(BaseModel):
+    """Trimmed search results for a tool result (keeps input tokens small).
+
+    Attributes:
+        total_trips: Matching trips before the cut.
+        total_departures: Matching bookable departures before the cut.
+        trips: Up to 10 trips.
+        alternatives: Labelled alternatives; empty unless strict search is empty.
+        no_results: The cause when nothing at all was found.
+    """
+
+    total_trips: int
+    total_departures: int
+    trips: list[TripSummary]
+    alternatives: list[AlternativeSummary]
+    no_results: NoResults | None
+
+
+def _trip(hit: TripHit) -> TripSummary:
+    return TripSummary(
+        id=hit.trip.id,
+        title=hit.trip.title,
+        destination=hit.trip.destination,
+        days=hit.trip.number_of_days,
+        departures=[
+            DepartureSummary(
+                id=d.id,
+                start_date=d.start_date,
+                end_date=d.end_date,
+                price_eur=d.price_eur,
+                sales_status=d.sales_status,
+                seats_left=d.seats_left,
+            )
+            for d in hit.departures[:MAX_DEPARTURES_PER_TRIP]
+        ],
+    )
+
+
+def summarize(result: SearchResult) -> ResultsSummary:
+    """Trim a search result to what the model needs to write its reply.
+
+    Args:
+        result: The outcome of `search()`.
+
+    Returns:
+        The summary: counts, trips, alternatives and the `no_results` cause.
+    """
+    return ResultsSummary(
+        total_trips=result.total_trips,
+        total_departures=result.total_departures,
+        trips=[_trip(h) for h in result.hits],
+        alternatives=[
+            AlternativeSummary(
+                label=a.label,
+                relaxed=a.relaxed,
+                kept=list(a.kept),
+                trips=[_trip(h) for h in a.hits],
+            )
+            for a in result.alternatives
+        ],
+        no_results=result.no_results,
+    )
