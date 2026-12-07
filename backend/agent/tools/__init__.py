@@ -6,11 +6,15 @@ To add a tool, write a module exposing a `Tool` and list it in TOOLS.
 from typing import Any
 
 from agent.context import ToolOutcome, TurnContext
-from agent.tools import answer_faq, update_search_state
+from agent.tools import answer_faq, get_trip_details, update_search_state
 from agent.tools.base import Tool
 from catalog import Catalog
 
-TOOLS: tuple[Tool, ...] = (update_search_state.TOOL, answer_faq.TOOL)
+TOOLS: tuple[Tool, ...] = (
+    update_search_state.TOOL,
+    get_trip_details.TOOL,
+    answer_faq.TOOL,
+)
 
 _BY_NAME = {t.name: t for t in TOOLS}
 
