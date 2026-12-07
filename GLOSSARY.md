@@ -23,3 +23,19 @@ _Avoid_: widening, loosening, fallback
 **Match score**:
 How well a trip fits the soft parts of a search: its text match plus how far its mood scores reach the requested minimums. Used to rank when the user set no explicit sort.
 _Avoid_: relevance, rank
+
+**Mood level**:
+A named strength of a mood wish ("a bit relaxing", "very relaxing") that the LLM picks for a mood; code turns it into the minimum mood score that **Match score** ranks against.
+_Avoid_: mood threshold, mood score (the score is the trip's number, not the wish)
+
+**Page state**:
+The **SearchState** built from the search page's text, dates and filters. It is where every conversation starts, and filter changes on the page replace the matching fields mid-conversation.
+_Avoid_: initial state, page filters
+
+**Patch**:
+A change to the **SearchState** that the LLM proposes for one user message: values to set, add, remove or clear. Code applies it only if the resulting state is valid; otherwise the state is unchanged.
+_Avoid_: diff, update, delta
+
+**Suggestion**:
+A clickable follow-up shown with a reply, built from an **Alternative** or from a filter the user could remove.
+_Avoid_: chip, quick reply, recommendation
