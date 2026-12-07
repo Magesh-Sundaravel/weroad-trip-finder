@@ -126,6 +126,8 @@ def test_trace_records_every_field_of_the_turn(catalog: Catalog) -> None:
     trace, response = result.trace, result.response
 
     assert trace.turn_id == response.turn_id
+    assert trace.source == "test"
+    assert trace.run_id
     assert trace.timestamp.tzinfo is not None
     assert trace.prompt_version == "v1"
     assert trace.requested_model == "claude-haiku-5-5"
@@ -186,6 +188,8 @@ def test_each_chat_turn_appends_one_trace_line_matching_its_turn_id(
     assert daily.name == f"{datetime.now(UTC).date().isoformat()}.jsonl"
     lines = [json.loads(line) for line in daily.read_text().splitlines()]
     assert [line["turn_id"] for line in lines] == ids
+    assert {line["source"] for line in lines} == {"test"}
+    assert len({line["run_id"] for line in lines}) == 1
     assert lines[0]["user_message"] == "hi"
     assert lines[0]["totals"]["cost_usd"] > 0
 

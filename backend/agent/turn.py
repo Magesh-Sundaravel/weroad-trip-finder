@@ -17,6 +17,7 @@ from agent.prompt import render_system_prompt
 from agent.tools import run_tool, tool_params
 from agent.trace import (
     PRICES,
+    RUN_ID,
     LLMCallTrace,
     Price,
     ToolCallTrace,
@@ -264,6 +265,8 @@ async def run_turn(
     )
     trace = TraceRecord(
         turn_id=response.turn_id,
+        run_id=RUN_ID,
+        source=agent.settings.trace_source,
         timestamp=timestamp,
         prompt_version=agent.settings.prompt_version,
         requested_model=agent.settings.llm_model,

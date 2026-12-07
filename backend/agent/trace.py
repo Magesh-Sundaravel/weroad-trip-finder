@@ -1,13 +1,17 @@
 """The trace record of one turn, and its cost in USD."""
 
+import uuid
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from anthropic.types import Message, Usage
 from pydantic import BaseModel
 
 from search import SearchState
+
+# One id per process: every turn of one server, test or eval run shares it.
+RUN_ID = uuid.uuid4().hex
 
 
 class Price(BaseModel):
@@ -139,6 +143,8 @@ class TraceRecord(BaseModel):
 
     Attributes:
         turn_id: Id of the turn; equals the response's `turn_id`.
+        run_id: Id of the process that ran the turn (`RUN_ID`).
+        source: What produced the turn: tests, the dev server or evals.
         timestamp: When the turn started (UTC).
         prompt_version: System prompt version.
         requested_model: The configured model.
@@ -157,6 +163,8 @@ class TraceRecord(BaseModel):
     """
 
     turn_id: str
+    run_id: str
+    source: Literal["test", "dev", "eval"]
     timestamp: datetime
     prompt_version: str
     requested_model: str
