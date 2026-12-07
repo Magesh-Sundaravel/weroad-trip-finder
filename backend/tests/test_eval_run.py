@@ -122,6 +122,7 @@ def test_verdict_fails_on_leaks_and_is_invalid_on_api_errors_or_missing_cases(
     text, exit_code = summarize("run", outcomes, ["a", "b"], [1.0, 9.0], 0.003)
     assert exit_code == code
     assert verdict in text
+    assert "p50 1.0 s / p95 9.0 s" in text
 
 
 def test_summary_flags_missed_targets_without_failing() -> None:

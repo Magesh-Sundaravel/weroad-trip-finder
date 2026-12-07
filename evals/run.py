@@ -8,6 +8,7 @@ Nothing is written to the repo.
 
 import argparse
 import logging
+import math
 import subprocess
 import sys
 import time
@@ -153,7 +154,7 @@ def select_cases(cases: list[Case], subset: Sequence[str]) -> list[Case]:
 def _percentile(values: list[float], pct: float) -> float:
     """Nearest-rank percentile."""
     ordered = sorted(values)
-    return ordered[max(0, round(pct / 100 * len(ordered) + 0.5) - 1)]
+    return ordered[max(1, math.ceil(pct / 100 * len(ordered))) - 1]
 
 
 def summarize(
@@ -418,4 +419,8 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except Exception:  # exit 1 means a Leak; any crash makes the run invalid
+        logger.exception("Eval run crashed; the run is invalid")
+        sys.exit(2)
