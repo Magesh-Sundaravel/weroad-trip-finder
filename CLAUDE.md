@@ -30,6 +30,9 @@ PYTHONPATH=backend uv run --project backend python -m evals.run
 
 # tool-use benchmark (temporary, behaviour/cost/latency only; from repo root)
 PYTHONPATH=backend uv run --project backend python -m evals.run_baseline --label <name>
+
+# Langfuse model prices (once per Langfuse project, idempotent; needs LANGFUSE_* keys; from repo root)
+PYTHONPATH=backend uv run --project backend python -m observability.prices
 ```
 
 - The shell keeps its working directory. Before switching area, run `cd "$CLAUDE_PROJECT_DIR"`.
