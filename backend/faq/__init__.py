@@ -1,4 +1,4 @@
-"""FAQ lookup: find the FAQs that answer a question (decision 9).
+"""FAQ lookup: find the FAQs that answer a question (spec #18, FAQ module).
 
 Deterministic: the LLM decides to ask, code picks the FAQs. Scoring reuses the
 text-search tokenizer and stemmer, so "sharing" meets "shared" here as in search.

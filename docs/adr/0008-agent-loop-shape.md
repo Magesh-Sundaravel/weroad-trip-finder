@@ -15,3 +15,6 @@ The LLM must turn words into search changes, but it must never decide bookabilit
 - **Separate update and search calls**: one more LLM round trip per turn, for no gain.
 - **A forced final tool, or structured output for the whole response**: forced tools 400 on two of the candidate models, and it would let the LLM write trip data.
 - **LLM-written suggestions**: would need a fifth tool or a structured-output call, which adds tokens and a failure mode.
+
+## Amendment
+ADR-0009 supersedes "The schema is strict" for `update_search_state`: it is sent non-strict, still lists the catalog enums, and code re-validates every Patch. The other tools stay strict.
