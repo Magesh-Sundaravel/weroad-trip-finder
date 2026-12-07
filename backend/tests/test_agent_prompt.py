@@ -64,3 +64,23 @@ def test_update_search_state_is_non_strict_but_closed(catalog) -> None:
     assert tool["strict"] is False
     assert schema["additionalProperties"] is False
     assert schema["properties"]["set"]["additionalProperties"] is False
+
+
+def test_get_trip_details_is_strict_with_trip_ids_from_the_catalog(catalog) -> None:
+    tools = build_agent(catalog, Settings(_env_file=None)).tools
+    tool = next(t for t in tools if t["name"] == "get_trip_details")
+    schema = tool["input_schema"]
+
+    assert tool["strict"] is True
+    assert schema["additionalProperties"] is False
+    assert schema["required"] == ["trip_id"]
+    assert schema["properties"]["trip_id"]["enum"] == sorted(
+        t["id"] for t in _raw_trips()
+    )
+
+
+def test_prompt_says_when_to_get_trip_details(catalog) -> None:
+    prompt = build_agent(catalog, Settings(_env_file=None)).system_prompt
+
+    assert "# Trip details" in prompt
+    assert "`get_trip_details`" in prompt
