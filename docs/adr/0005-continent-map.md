@@ -6,7 +6,7 @@
 ## Decision
 Fill `continent` at load time from a static country→continent map. The source data is not rewritten. Transcontinental countries get one continent: Turkey → Europe.
 
-Regions users name that are not a continent in the data get a static region alias map next to it (`DESTINATIONS_BY_REGION`), listed in the system prompt. "Latin America" → the destinations Argentina, Colombia, Costa Rica, Dominican Republic, Ecuador, Guatemala, Mexico, Peru and Puerto Rico. The model sets those destinations, not the "America" continent, which would also bring in Canada and the United States. Puerto Rico is included as Hispanic Caribbean, although it is a US territory.
+Regions users name that are not a continent in the data get a static region alias map next to it (`DESTINATIONS_BY_REGION`), listed in the system prompt. "Latin America" → the destinations Argentina, Colombia, Costa Rica, Dominican Republic, Ecuador, Guatemala, Mexico, Peru and Puerto Rico. The model sets those destinations, not the "America" continent, which would also bring in Canada and the United States. Puerto Rico is included on purpose, as Hispanic Caribbean, although it is a US territory.
 
 Rejected: splitting "America" into North and South continents. It rewrites a data label, and it still doesn't fit Latin America: Mexico and the Caribbean are North America.
 

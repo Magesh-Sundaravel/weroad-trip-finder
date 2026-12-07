@@ -3,6 +3,7 @@ import json
 import pytest
 
 from agent import build_agent
+from agent.prompt import render_system_prompt
 from catalog import Catalog, load_catalog
 from config import Settings
 from tests.test_search import REAL_DATA
@@ -58,12 +59,24 @@ def test_prompt_lists_destinations_with_their_alias_labels(catalog: Catalog) -> 
 
 
 def test_prompt_maps_latin_america_to_its_destinations(catalog: Catalog) -> None:
-    prompt = build_agent(catalog, Settings(_env_file=None)).system_prompt
+    prompt = render_system_prompt(catalog, "v2")
 
     assert (
         "- Latin America → destinations Argentina, Colombia, Costa Rica, "
         "Dominican Republic, Ecuador, Guatemala, Mexico, Peru, Puerto Rico"
     ) in prompt
+
+
+def test_default_prompt_version_is_v2() -> None:
+    assert Settings(_env_file=None).prompt_version == "v2"
+
+
+def test_recorded_v1_prompt_still_renders_without_regions(catalog: Catalog) -> None:
+    prompt = render_system_prompt(catalog, "v1")
+
+    assert "- Indonesia (Bali)" in prompt
+    assert "$" not in prompt
+    assert "Latin America" not in prompt
 
 
 def test_prompt_lists_destinations_before_mood_levels(catalog: Catalog) -> None:

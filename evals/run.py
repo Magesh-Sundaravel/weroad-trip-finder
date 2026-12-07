@@ -245,7 +245,7 @@ def parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(prog="python -m evals.run", description=__doc__)
     parser.add_argument("--model", help="LLM model id (default: LLM_MODEL)")
     parser.add_argument("--effort", help="Effort (default: LLM_EFFORT)")
-    parser.add_argument("--prompt-version", help="Prompt version (default: v1)")
+    parser.add_argument("--prompt-version", help="Prompt version (default: v2)")
     parser.add_argument(
         "--subset", nargs="+", default=[], help="Categories and/or case ids"
     )

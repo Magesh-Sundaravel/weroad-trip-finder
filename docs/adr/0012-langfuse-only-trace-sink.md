@@ -22,7 +22,7 @@ Each `/chat` turn was written as one JSON line to a local daily file, with a cos
 
 ## Baseline
 
-Full golden-set run, `claude-haiku-5-5`, effort low, prompt v1 (#41).
+Full golden-set run, `claude-haiku-5-5`, effort low, prompt v2 (#41).
 
 - Langfuse run name: `<run name>`
 - Commit: `<sha>`
