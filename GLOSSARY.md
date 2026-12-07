@@ -5,7 +5,7 @@ Conversational search assistant for WeRoad's trip search page: the user refines 
 ## Language
 
 **date_mode**:
-A `SearchState` field set by the LLM that says how the date window applies to a departure: `fit` (the whole departure lies inside the window; default for exact days) or `start` (only the starting date lies inside it; for vague dates).
+A `SearchState` field that says how the date window applies to a departure: `fit` (the whole departure lies inside the window; the default, and what exact days typed in chat give) or `start` (only the starting date lies inside it; for vague dates in chat and for dates from the search page's date picker). Clearing both dates resets it to `fit`.
 _Avoid_: date type, date match
 
 **Alternative**:
@@ -15,6 +15,10 @@ _Avoid_: fallback, suggestion, relaxed result
 **Departure**:
 One dated run of a trip, with its own dates, price, sales status and seats. Each trip has several. The source data calls it a `tour`.
 _Avoid_: tour, date, session
+
+**Golden set**:
+The reviewed multi-turn eval cases in `evals/cases.json`, each starting from a **Page state** with the expected **SearchState**, trips, **Alternatives** and FAQs after every turn. Run as a Langfuse experiment (ADR-0012).
+_Avoid_: test set, eval data, fixtures
 
 **Leak**:
 A **Departure** shown to the user, in results or an **Alternative**, that isn't bookable. It breaks product rule 1; the count must always be 0.
@@ -40,6 +44,14 @@ _Avoid_: initial state, page filters
 A change to the **SearchState** that the LLM proposes for one user message: values to set, add, remove or clear. Code applies it only if the resulting state is valid; otherwise the state is unchanged.
 _Avoid_: diff, update, delta
 
+**Region alias**:
+A region users name that isn't a continent in the data ("Latin America"), mapped by hand to a list of destinations (ADR-0005). The LLM sets those destinations, not a continent.
+_Avoid_: region, sub-continent
+
 **Suggestion**:
 A clickable follow-up shown with a reply, built from an **Alternative** or from a filter the user could remove.
 _Avoid_: chip, quick reply, recommendation
+
+**Trap**:
+A **Golden set** case whose search would reach a non-bookable **Departure**, named in its notes, so a **Leak** would show up in its scores.
+_Avoid_: negative case, edge case

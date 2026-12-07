@@ -29,3 +29,31 @@ def test_data_dir_points_at_repo_data_folder() -> None:
     assert data_dir.is_dir()
     assert (data_dir / "trips.json").is_file()
     assert data_dir == Path(__file__).resolve().parents[2] / "data"
+
+
+def test_langfuse_settings_default_to_cloud_without_keys(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    for name in ("LANGFUSE_PUBLIC_KEY", "LANGFUSE_SECRET_KEY", "LANGFUSE_BASE_URL"):
+        monkeypatch.delenv(name, raising=False)
+    settings = get_settings()
+    assert settings.langfuse_public_key is None
+    assert settings.langfuse_secret_key is None
+    assert settings.langfuse_base_url == "https://cloud.langfuse.com"
+
+
+def test_langfuse_settings_read_from_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("LANGFUSE_PUBLIC_KEY", "pk-lf-test")
+    monkeypatch.setenv("LANGFUSE_SECRET_KEY", "sk-lf-test")
+    monkeypatch.setenv("LANGFUSE_BASE_URL", "https://us.cloud.langfuse.com")
+    settings = get_settings()
+    assert settings.langfuse_public_key == "pk-lf-test"
+    assert settings.langfuse_secret_key.get_secret_value() == "sk-lf-test"
+    assert settings.langfuse_base_url == "https://us.cloud.langfuse.com"
+
+
+def test_langfuse_secret_is_never_printed(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("LANGFUSE_SECRET_KEY", "sk-lf-test")
+    settings = get_settings()
+    assert "sk-lf-test" not in repr(settings)
+    assert "sk-lf-test" not in str(settings)

@@ -17,6 +17,6 @@ wheels/
 # Editor
 .vscode/
 
-# Turn traces (TRACE_DIR)
-traces/
 
+# Local legacy JSONL traces, no longer written (ADR-0012)
+/traces/

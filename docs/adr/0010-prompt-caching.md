@@ -9,7 +9,7 @@ Every LLM call of a turn resends the same prefix: the tool definitions, then the
 - Two cache breakpoints, both `{"type": "ephemeral"}` with the default 5-minute lifetime:
   - an explicit one on the system prompt block, which caches tools + system prompt. It still hits when the conversation part changes, for example when the 10-turn history window drops its oldest turn;
   - top-level automatic caching, which moves the breakpoint to the last message, so the second call of a turn reads the first call's prefix plus the history.
-- The price table in `agent/trace.py` uses the 5-minute cache-write price, and every LLM call in the trace records cache-read and cache-write tokens (#23).
+- The Langfuse model prices (`observability.prices`) use the 5-minute cache-write price, and every LLM call's generation records cache-read and cache-write tokens, so Langfuse computes the cost (ADR-0012).
 
 ## Considered Options
 - **No caching**: simpler, but every call pays full price for about 6,800 repeated tokens. In the first real trace (`something under €1,500`), caching cut the turn's input cost from about $0.0016 to $0.0012, before any follow-up turn reuses it.
@@ -21,5 +21,5 @@ Every LLM call of a turn resends the same prefix: the tool definitions, then the
 - A turn with a single LLM call and no follow-up within 5 minutes pays the 1.25× write without reuse (about $0.0002 on Haiku 5.5). Turns with 2+ calls save from the first turn.
 - Anything that changes the rendered tools or system prompt (a prompt version, catalog data, tool order) invalidates the cache, and the next call writes it again. `test_prompt_and_tools_are_byte_identical_across_renders` guards that the render is deterministic.
 - Caches are per model: switching `LLM_MODEL` starts a cold cache.
-- Changing the lifetime means changing `cache_write` in the price table, or the trace under-reports cost.
+- Changing the lifetime means changing the `cache_creation_input_tokens` price in the Langfuse model prices (`observability.prices`), or Langfuse under-reports cost.
 - Haiku 5.5 and Sonnet 5.5 cache prompts of 512 tokens or more; our prefix is far above that.

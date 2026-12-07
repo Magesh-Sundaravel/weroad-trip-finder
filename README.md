@@ -4,7 +4,7 @@ A conversational search assistant for WeRoad's trip search page. It starts from 
 
 **Why:** many users don't know what they want yet, and many text searches return zero results even when matching trips exist.
 
-> **Status:** early scaffolding. The backend project is initialised; search, agent, API, frontend and evals are not built yet.
+> **Status:** in progress. Search, the agent, the API, Langfuse tracing and the eval runner are built; the frontend is not built yet.
 
 ## How it works
 
@@ -32,7 +32,7 @@ These are enforced in code (filters, validators, tests), never only in the promp
 | --- | --- |
 | `backend/` | Python 3.12, FastAPI, Pydantic (uv project): search, agent, FAQ, API |
 | `frontend/` | Streamlit app: search page and assistant panel, talking to the backend over HTTP |
-| `evals/` | Multi-turn conversations with expected state/results, the runner, timestamped results |
+| `evals/` | Multi-turn conversations with expected state/results, the runner; run results live in Langfuse |
 | `docs/` | ADRs (`docs/adr/`), design notes, trade-offs |
 | `data/` | Read-only source data (`trips.json`, `faqs.json`) |
 
@@ -55,8 +55,8 @@ uv run pytest
 # frontend (from repo root; backend must be running)
 uv run --project backend streamlit run frontend/app.py
 
-# evals (from repo root)
-PYTHONPATH=backend uv run --project backend python -m evals.run
+# evals (from repo root; needs ANTHROPIC_API_KEY and LANGFUSE_* keys)
+PYTHONPATH=backend uv run --project backend python -m evals.run [--model M] [--effort E] [--prompt-version V] [--subset <category|case-id>...] [--name N]
 ```
 
 ## Quality gates

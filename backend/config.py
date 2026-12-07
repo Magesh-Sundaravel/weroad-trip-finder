@@ -19,8 +19,10 @@ class Settings(BaseSettings):
         llm_effort: Effort sent to the model (ADR-0006).
         prompt_version: Selects `agent/prompts/system_<version>.md`.
         anthropic_api_key: API key; only needed for real `/chat` calls.
-        trace_dir: Folder for the daily trace files, one JSON line per turn.
         trace_source: What produced the traces: tests, the dev server or evals.
+        langfuse_public_key: Langfuse project public key.
+        langfuse_secret_key: Langfuse project secret key; never printed.
+        langfuse_base_url: Langfuse server (EU cloud by default).
     """
 
     model_config = SettingsConfigDict(env_file=REPO_ROOT / ".env", extra="ignore")
@@ -29,10 +31,12 @@ class Settings(BaseSettings):
     data_dir: Path = REPO_ROOT / "data"
     llm_model: str = "claude-haiku-5-5"
     llm_effort: Literal["low", "medium", "high", "xhigh", "max"] = "low"
-    prompt_version: str = "v1"
+    prompt_version: str = "v2"
     anthropic_api_key: SecretStr | None = None
-    trace_dir: Path = REPO_ROOT / "traces"
     trace_source: Literal["test", "dev", "eval"] = "dev"
+    langfuse_public_key: str | None = None
+    langfuse_secret_key: SecretStr | None = None
+    langfuse_base_url: str = "https://cloud.langfuse.com"
 
 
 @lru_cache
