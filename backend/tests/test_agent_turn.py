@@ -379,12 +379,10 @@ def test_mood_levels_map_to_minimum_scores(agent: Agent) -> None:
     assert response.state.moods == {"relax": 60, "culture": 40}
 
 
-def test_search_trips_searches_the_current_state_and_ignores_a_model_state(
-    agent: Agent,
-) -> None:
+def test_empty_patch_searches_the_current_state(agent: Agent) -> None:
     start = SearchState(destinations=["Japan"])
     client = ScriptedClient(
-        reply(tool_use("search_trips", {"state": {"destinations": ["Vietnam"]}})),
+        reply(tool_use("update_search_state", {})),
         reply(text("ok")),
     )
 
@@ -392,7 +390,7 @@ def test_search_trips_searches_the_current_state_and_ignores_a_model_state(
 
     [result] = _tool_results(client.requests[1])
     assert result["is_error"] is False
-    summary = json.loads(result["content"])
+    summary = json.loads(result["content"])["results"]
     assert summary["total_trips"] >= 1
     assert {t["destination"] for t in summary["trips"]} == {"Japan"}
     assert response.state == start

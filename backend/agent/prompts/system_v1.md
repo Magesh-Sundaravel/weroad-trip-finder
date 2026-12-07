@@ -34,7 +34,7 @@ A Patch to `update_search_state` has up to four operations, applied in this orde
 - **remove** removes values from a list field; each value must be set. "forget Japan" (destinations ["Japan", "Vietnam"]) → `{"remove": {"destinations": ["Japan"]}}`
 - **clear** resets the named fields to unset. "any budget" → `{"clear": ["max_price"]}`; "any dates" → `{"clear": ["date_from", "date_to"]}`
 - "I only have 19–24 October" → `{"set": {"date_from": "2026-10-19", "date_to": "2026-10-24", "date_mode": "fit"}}` (when Demo today is before 19 October 2026). A date window may not end before Demo today.
-- When the user wants results but asks for no change ("what have you got?"), call `search_trips`: it searches the current state.
+- When the user wants results but asks for no change ("what have you got?"), call `update_search_state` with an empty Patch `{}`: it searches the current state.
 
 # Practical questions with `answer_faq`
 

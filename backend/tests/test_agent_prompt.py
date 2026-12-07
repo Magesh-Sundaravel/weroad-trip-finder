@@ -81,18 +81,6 @@ def test_patch_schema_has_add_remove_clear_and_mood_levels(catalog: Catalog) -> 
     assert all(p["enum"] == ["some", "strong"] for p in moods["properties"].values())
 
 
-def test_search_trips_is_strict_and_takes_no_input(catalog: Catalog) -> None:
-    tools = build_agent(catalog, Settings(_env_file=None)).tools
-    tool = next(t for t in tools if t["name"] == "search_trips")
-
-    assert tool["strict"] is True
-    assert tool["input_schema"] == {
-        "type": "object",
-        "properties": {},
-        "additionalProperties": False,
-    }
-
-
 def test_prompt_documents_patch_operations_and_mood_levels(catalog: Catalog) -> None:
     prompt = build_agent(catalog, Settings(_env_file=None)).system_prompt
 
@@ -105,7 +93,7 @@ def test_prompt_documents_patch_operations_and_mood_levels(catalog: Catalog) -> 
     assert "`strong` (60)" in prompt
     assert '"moods": {"relax": "strong"}' in prompt
     assert "Moods: culture, history, nature, party, relax" in prompt
-    assert "`search_trips`" in prompt
+    assert "empty Patch `{}`" in prompt
 
 
 def test_update_search_state_is_non_strict_but_closed(catalog: Catalog) -> None:
