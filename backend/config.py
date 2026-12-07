@@ -20,6 +20,7 @@ class Settings(BaseSettings):
         prompt_version: Selects `agent/prompts/system_<version>.md`.
         anthropic_api_key: API key; only needed for real `/chat` calls.
         trace_dir: Folder for the daily trace files, one JSON line per turn.
+        trace_source: What produced the traces: tests, the dev server or evals.
     """
 
     model_config = SettingsConfigDict(env_file=REPO_ROOT / ".env", extra="ignore")
@@ -31,6 +32,7 @@ class Settings(BaseSettings):
     prompt_version: str = "v1"
     anthropic_api_key: SecretStr | None = None
     trace_dir: Path = REPO_ROOT / "traces"
+    trace_source: Literal["test", "dev", "eval"] = "dev"
 
 
 @lru_cache
