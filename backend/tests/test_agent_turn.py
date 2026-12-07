@@ -340,3 +340,84 @@ def test_truncated_tool_call_is_not_run(agent) -> None:
 
     assert len(client.requests) == 1
     _assert_degraded(agent, result, start, "max_tokens")
+
+
+@pytest.mark.parametrize(
+    ("trip_id", "title", "bookable_ids"),
+    [
+        # 2-1 NOT_AVAILABLE, 2-2 WAITING_LIST, 2-4 NOT_AVAILABLE, 2-5 SOLD_OUT
+        (
+            2,
+            "Japan 360°: Tokyo, Kyoto, Hiroshima & Osaka by Bullet Train",
+            ["2-3", "2-6", "2-7", "2-8", "2-9", "2-10"],
+        ),
+        # 25-1 starts before Demo today, 25-3 NOT_AVAILABLE
+        (
+            25,
+            "Madeira 360°: Hiking & Canyoning on Europe's Wildest Atlantic Island",
+            ["25-2", "25-4", "25-5", "25-6", "25-7", "25-8", "25-9", "25-10"],
+        ),
+    ],
+)
+def test_get_trip_details_returns_details_and_only_bookable_departures(
+    agent, trip_id: int, title: str, bookable_ids: list[str]
+) -> None:
+    start = SearchState(destinations=["Japan"])
+    client = ScriptedClient(
+        reply(tool_use("get_trip_details", {"trip_id": trip_id})),
+        reply(text("Here are the details.")),
+    )
+
+    response = turn(agent, client, "tell me more", state=start)
+
+    [result] = _tool_results(client.requests[1])
+    assert result["is_error"] is False
+    details = json.loads(result["content"])
+    assert details["id"] == trip_id
+    assert details["title"] == title
+    assert details["description"]
+    assert details["itinerary"][0]["highlights"]
+    assert set(details["moods"]) == {"party", "relax", "nature", "culture", "history"}
+    assert details["rating"]["value"] > 0
+    assert [d["id"] for d in details["departures"]] == bookable_ids
+    assert response.state == start
+    assert response.message == "Here are the details."
+
+
+@pytest.mark.parametrize("bad_id", [9999, "2", None])
+def test_get_trip_details_unknown_id_is_a_tool_error_and_the_turn_continues(
+    agent, bad_id
+) -> None:
+    client = ScriptedClient(
+        reply(tool_use("get_trip_details", {"trip_id": bad_id})),
+        reply(tool_use("get_trip_details", {"trip_id": 2})),
+        reply(text("Here it is.")),
+    )
+
+    response = turn(agent, client)
+
+    [error] = _tool_results(client.requests[1])
+    assert error["is_error"] is True
+    assert f"Unknown trip_id: {bad_id}" in error["content"]
+    [ok] = _tool_results(client.requests[2])
+    assert ok["is_error"] is False
+    assert response.message == "Here it is."
+
+
+def test_get_trip_details_for_trip_2_has_its_rating_and_moods(agent) -> None:
+    client = ScriptedClient(
+        reply(tool_use("get_trip_details", {"trip_id": 2})),
+        reply(text("ok")),
+    )
+
+    turn(agent, client)
+
+    details = json.loads(_tool_results(client.requests[1])[0]["content"])
+    assert details["rating"] == {"value": 4.8, "count": 2720}
+    assert details["moods"] == {
+        "party": 50,
+        "relax": 5,
+        "nature": 37,
+        "culture": 77,
+        "history": 75,
+    }

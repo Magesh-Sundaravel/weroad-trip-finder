@@ -145,16 +145,16 @@ async def run_turn(
     without tool calls. Code then searches the final state and builds every
     field of the response except `message` (rule 5).
 
+    Any failure (the MAX_LLM_CALLS cap, an API error after the SDK's
+    retries, or a refusal or truncation stop reason) gives the degraded
+    response: the last valid state, its search results, DEGRADED_MESSAGE and
+    `degraded=True`, with the reason on the turn result.
+
     Args:
         agent: The process-wide prompt, tools, catalog and settings.
         request: State, history and the new message.
         client: The real Anthropic client or a scripted fake.
         today: Demo today.
-
-    Any failure (the MAX_LLM_CALLS cap, an API error after the SDK's
-    retries, or a refusal or truncation stop reason) gives the degraded
-    response: the last valid state, its search results, DEGRADED_MESSAGE and
-    `degraded=True`, with the reason on the turn result.
 
     Returns:
         The turn result holding the chat response and any degraded reason.
