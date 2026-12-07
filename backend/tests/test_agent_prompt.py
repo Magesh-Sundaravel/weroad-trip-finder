@@ -3,7 +3,7 @@ import json
 import pytest
 
 from agent import build_agent
-from catalog import load_catalog
+from catalog import Catalog, load_catalog
 from config import Settings
 from tests.test_search import REAL_DATA
 
@@ -55,6 +55,12 @@ def test_prompt_lists_destinations_with_their_alias_labels(catalog) -> None:
     assert "- Portugal (Madeira)" in prompt
     assert "- Japan\n" in prompt
     assert "$" not in prompt
+
+
+def test_prompt_lists_destinations_before_mood_levels(catalog: Catalog) -> None:
+    prompt = build_agent(catalog, Settings(_env_file=None)).system_prompt
+
+    assert prompt.index("- Indonesia (Bali)") < prompt.index("# Moods and Mood levels")
 
 
 def test_patch_schema_has_add_remove_clear_and_mood_levels(catalog) -> None:
