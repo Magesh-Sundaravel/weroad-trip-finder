@@ -53,6 +53,9 @@ $destinations
 
 Continents: $continents
 
+Regions that are not continents (set these destinations, not a continent):
+$regions
+
 Travel types: $travel_types
 
 Moods: $moods

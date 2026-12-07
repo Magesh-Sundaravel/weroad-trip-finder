@@ -45,6 +45,7 @@ def test_answer_faq_returns_faqs_and_leaves_the_results_unchanged(agent: Agent) 
     assert result["is_error"] is False
     faqs = json.loads(result["content"])["faqs"]
     assert faqs[0]["title"] == "Which currency is used in Peru?"
+    assert "id" not in faqs[0]
     assert faqs[0]["url"].startswith("https://weroadsupport-travel.zendesk.com/")
     expected = build_response(start, search(start, agent.catalog, TODAY))
     assert response.state == start
@@ -79,6 +80,37 @@ def test_answer_faq_unknown_destination_is_a_tool_error(agent: Agent) -> None:
     assert result["is_error"] is True
     assert "Mars" in result["content"]
     assert "Peru" in result["content"]
+
+
+def test_turn_records_the_returned_faq_ids_on_the_tool_call(agent: Agent) -> None:
+    client = ScriptedClient(
+        reply(
+            tool_use(
+                "answer_faq",
+                {"question": "Which currency is used?", "destination": "Peru"},
+            )
+        ),
+        reply(text("Peru uses the sol.")),
+    )
+    request = ChatRequest(state=SearchState(), message="What currency in Peru?")
+
+    result = asyncio.run(run_turn(agent, request, client=client, today=TODAY))
+
+    [call] = result.tool_calls
+    assert call.name == "answer_faq"
+    assert call.faq_ids == [48]  # "Which currency is used in Peru?"
+
+
+def test_no_coverage_records_no_faq_ids(agent: Agent) -> None:
+    client = ScriptedClient(
+        reply(tool_use("answer_faq", {"question": "Do you sell xylophones?"})),
+        reply(text("The FAQs don't cover that.")),
+    )
+    request = ChatRequest(state=SearchState(), message="xylophones?")
+
+    result = asyncio.run(run_turn(agent, request, client=client, today=TODAY))
+
+    assert result.tool_calls[0].faq_ids == []
 
 
 def test_answer_faq_is_strict_with_an_optional_sorted_destination_enum(

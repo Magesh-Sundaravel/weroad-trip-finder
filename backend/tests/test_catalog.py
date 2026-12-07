@@ -4,6 +4,7 @@ from pathlib import Path
 import pytest
 
 from catalog import CatalogError, get_catalog, load_catalog
+from catalog.continents import DESTINATIONS_BY_REGION
 from catalog.models import PhysicalRating, SalesStatus
 from config import REPO_ROOT, get_settings
 
@@ -150,6 +151,25 @@ def test_map_agrees_with_every_continent_in_the_file(tmp_path: Path) -> None:
 def test_continent_in_file_is_not_overridden(tmp_path: Path) -> None:
     catalog = load_catalog(_write(tmp_path, [_trip(continent="Asia")]))
     assert catalog.trips[0].continent == "Asia"
+
+
+def test_latin_america_alias_is_the_catalogs_latin_american_destinations() -> None:
+    catalog = load_catalog(REAL_DATA)
+    continent = {t.destination: t.continent for t in catalog.trips}
+    latin_america = [
+        "Argentina",
+        "Colombia",
+        "Costa Rica",
+        "Dominican Republic",
+        "Ecuador",
+        "Guatemala",
+        "Mexico",
+        "Peru",
+        "Puerto Rico",
+    ]
+
+    assert DESTINATIONS_BY_REGION["Latin America"] == latin_america
+    assert all(continent[d] == "America" for d in latin_america)
 
 
 def test_null_continent_is_filled_from_destination(tmp_path: Path) -> None:

@@ -1,7 +1,7 @@
-"""Static destination -> continent map (ADR-0005), using the data's own labels.
+"""Static destination -> continent map and region aliases (ADR-0005).
 
-"America" stays merged (North and South). Turkey is transcontinental and is
-mapped to Europe.
+The map uses the data's own labels. "America" stays merged (North and South).
+Turkey is transcontinental and is mapped to Europe.
 """
 
 CONTINENT_BY_DESTINATION: dict[str, str] = {
@@ -55,4 +55,19 @@ CONTINENT_BY_DESTINATION: dict[str, str] = {
     "United States": "America",
     "Uzbekistan": "Asia",
     "Vietnam": "Asia",
+}
+
+# Regions users name that are not a continent in the data, as destinations.
+DESTINATIONS_BY_REGION: dict[str, list[str]] = {
+    "Latin America": [
+        "Argentina",
+        "Colombia",
+        "Costa Rica",
+        "Dominican Republic",
+        "Ecuador",
+        "Guatemala",
+        "Mexico",
+        "Peru",
+        "Puerto Rico",
+    ],
 }

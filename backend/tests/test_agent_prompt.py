@@ -57,6 +57,15 @@ def test_prompt_lists_destinations_with_their_alias_labels(catalog: Catalog) -> 
     assert "$" not in prompt
 
 
+def test_prompt_maps_latin_america_to_its_destinations(catalog: Catalog) -> None:
+    prompt = build_agent(catalog, Settings(_env_file=None)).system_prompt
+
+    assert (
+        "- Latin America → destinations Argentina, Colombia, Costa Rica, "
+        "Dominican Republic, Ecuador, Guatemala, Mexico, Peru, Puerto Rico"
+    ) in prompt
+
+
 def test_prompt_lists_destinations_before_mood_levels(catalog: Catalog) -> None:
     prompt = build_agent(catalog, Settings(_env_file=None)).system_prompt
 

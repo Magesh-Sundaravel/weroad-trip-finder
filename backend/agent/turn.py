@@ -243,6 +243,7 @@ async def run_turn(
                     is_error=outcome.is_error,
                     error=outcome.content if outcome.is_error else None,
                     duration_ms=_ms_since(tool_started),
+                    faq_ids=list(outcome.faq_ids),
                 )
             )
             finish(tool_span, **tool_fields(tool_calls[-1]))

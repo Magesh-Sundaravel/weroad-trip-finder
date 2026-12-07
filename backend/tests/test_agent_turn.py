@@ -305,8 +305,32 @@ def _patch_turn(
             },
             SearchState(destinations=["Korea", "Vietnam"]),
         ),
+        (
+            SearchState(
+                travel_types=["Beach Life"],
+                date_from="2026-12-01",
+                date_to="2026-12-31",
+                date_mode="start",
+            ),
+            {"clear": ["date_from", "date_to"]},
+            SearchState(travel_types=["Beach Life"]),
+        ),
+        (
+            SearchState(
+                date_from="2026-12-01", date_to="2026-12-31", date_mode="start"
+            ),
+            {"clear": ["date_to"]},
+            SearchState(date_from="2026-12-01", date_mode="start"),
+        ),
     ],
-    ids=["add", "remove", "clear", "set-add-remove-clear-in-order"],
+    ids=[
+        "add",
+        "remove",
+        "clear",
+        "set-add-remove-clear-in-order",
+        "clearing-both-dates-resets-date-mode",
+        "one-date-left-keeps-date-mode",
+    ],
 )
 def test_patch_operations_give_the_expected_state(
     agent: Agent, start: SearchState, patch: dict, expected: SearchState

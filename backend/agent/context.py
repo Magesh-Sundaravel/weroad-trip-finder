@@ -28,7 +28,10 @@ class ToolOutcome:
     Attributes:
         content: Text of the tool result.
         is_error: True when the call was rejected; the model may retry.
+        faq_ids: IDs of the FAQs returned (answer_faq only); not sent to
+            the model, recorded on the turn's tool-call trace for evals.
     """
 
     content: str
     is_error: bool = False
+    faq_ids: tuple[int, ...] = ()
