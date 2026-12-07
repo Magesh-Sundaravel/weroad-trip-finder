@@ -9,7 +9,6 @@ from agent.context import ToolOutcome, TurnContext
 from agent.tools import (
     answer_faq,
     get_trip_details,
-    search_trips,
     update_search_state,
 )
 from agent.tools.base import Tool
@@ -17,7 +16,6 @@ from catalog import Catalog
 
 TOOLS: tuple[Tool, ...] = (
     update_search_state.TOOL,
-    search_trips.TOOL,
     get_trip_details.TOOL,
     answer_faq.TOOL,
 )
