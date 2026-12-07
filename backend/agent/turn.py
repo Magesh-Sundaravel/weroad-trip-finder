@@ -35,6 +35,8 @@ logger = logging.getLogger(__name__)
 HISTORY_TURNS = 10
 MAX_LLM_CALLS = 5
 MAX_TOKENS = 4096
+# The turn's root span; the eval runner reads its latency back from Langfuse.
+CHAT_TURN_SPAN = "chat-turn"
 _EPHEMERAL = {"type": "ephemeral"}
 DEGRADED_MESSAGE = "Here's what matches your current search; could you rephrase?"
 
@@ -195,7 +197,7 @@ async def run_turn(
         _user_message(request.message, request.state, today)
     ]
     reason: DegradedReason | None = None
-    turn_span = start(langfuse, name="chat-turn", as_type="span")
+    turn_span = start(langfuse, name=CHAT_TURN_SPAN, as_type="span")
     for _ in range(MAX_LLM_CALLS):
         call_started = time.perf_counter()
         generation = start(turn_span, name="llm-call", as_type="generation")

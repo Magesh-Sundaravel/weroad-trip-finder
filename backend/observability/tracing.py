@@ -5,15 +5,19 @@ from langfuse import Langfuse
 from config import Settings
 
 
-def langfuse_enabled(settings: Settings) -> bool:
-    """Tracing is on only with both keys set and a trace source other than `test`."""
+def langfuse_keys_set(settings: Settings) -> bool:
+    """Both Langfuse keys are set and non-empty."""
     secret = settings.langfuse_secret_key
     return (
         bool(settings.langfuse_public_key)
         and secret is not None
         and bool(secret.get_secret_value())
-        and settings.trace_source != "test"
     )
+
+
+def langfuse_enabled(settings: Settings) -> bool:
+    """Tracing is on only with both keys set and a trace source other than `test`."""
+    return langfuse_keys_set(settings) and settings.trace_source != "test"
 
 
 def build_langfuse(settings: Settings) -> Langfuse | None:

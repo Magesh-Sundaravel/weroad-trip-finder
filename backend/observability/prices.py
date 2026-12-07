@@ -13,27 +13,46 @@ from typing import Any, Literal
 
 from langfuse import Langfuse
 from langfuse.api import ModelUsageUnit, PricingTierInput
+from pydantic import BaseModel
 
 from config import get_settings
+from observability.tracing import langfuse_keys_set
 
 logger = logging.getLogger(__name__)
+
 
 # USD per MTok, checked against the pricing page on 2026-12-07 (ADR-0006).
 # Cache write is the 5-minute price (ADR-0010). Keys are Langfuse usage types and
 # match its built-in Anthropic definitions; generations must send the same keys.
-MODEL_PRICES: dict[str, dict[str, float]] = {
-    "claude-haiku-5-5": {
-        "input": 0.10,
-        "output": 0.50,
-        "cache_creation_input_tokens": 0.125,
-        "cache_read_input_tokens": 0.01,
-    },
-    "claude-sonnet-5-5": {
-        "input": 2.0,
-        "output": 10.0,
-        "cache_creation_input_tokens": 2.50,
-        "cache_read_input_tokens": 0.10,
-    },
+class ModelPrice(BaseModel):
+    """USD per MTok for one model, by Langfuse usage type.
+
+    Attributes:
+        input: Uncached input tokens.
+        output: Output tokens.
+        cache_creation_input_tokens: Cache write (5-minute).
+        cache_read_input_tokens: Cache read.
+    """
+
+    input: float
+    output: float
+    cache_creation_input_tokens: float
+    cache_read_input_tokens: float
+
+
+MODEL_PRICES: dict[str, ModelPrice] = {
+    "claude-haiku-5-5": ModelPrice(
+        input=0.10,
+        output=0.50,
+        cache_creation_input_tokens=0.125,
+        cache_read_input_tokens=0.01,
+    ),
+    "claude-sonnet-5-5": ModelPrice(
+        input=2.0,
+        output=10.0,
+        cache_creation_input_tokens=2.50,
+        cache_read_input_tokens=0.10,
+    ),
 }
 
 Action = Literal["managed", "exists", "created"]
@@ -82,7 +101,7 @@ def ensure_model_prices(models: Any) -> dict[str, Action]:
                         is_default=True,
                         priority=0,
                         conditions=[],
-                        prices={k: v / 1e6 for k, v in per_mtok.items()},
+                        prices={k: v / 1e6 for k, v in per_mtok.model_dump().items()},
                     )
                 ],
             )
@@ -94,12 +113,11 @@ def main() -> None:
     """Ensure the model prices in the Langfuse project from Settings."""
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     settings = get_settings()
-    secret = settings.langfuse_secret_key
-    if not settings.langfuse_public_key or not secret or not secret.get_secret_value():
+    if not langfuse_keys_set(settings):
         raise SystemExit("Set LANGFUSE_PUBLIC_KEY and LANGFUSE_SECRET_KEY first.")
     client = Langfuse(
         public_key=settings.langfuse_public_key,
-        secret_key=secret.get_secret_value(),
+        secret_key=settings.langfuse_secret_key.get_secret_value(),
         base_url=settings.langfuse_base_url,
         tracing_enabled=False,
     )

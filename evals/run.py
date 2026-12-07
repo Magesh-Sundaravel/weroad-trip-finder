@@ -27,12 +27,13 @@ from agent import (
     build_client,
     run_turn,
 )
-from agent.turn import DegradedReason
+from agent.turn import CHAT_TURN_SPAN, DegradedReason
 from catalog import load_catalog
 from config import REPO_ROOT, Settings
 from langfuse import Evaluation, Langfuse
 from langfuse.api import DatasetItem, NotFoundError
 from observability.tracing import build_langfuse
+from pydantic import BaseModel
 
 from evals.cases import Case, load_cases
 from evals.scorers import TurnScores, aggregate, score_turn
@@ -42,12 +43,20 @@ logger = logging.getLogger(__name__)
 DATASET = "trip-finder-golden"
 READ_BACK_DEADLINE_S = 90
 READ_BACK_POLL_S = 5
-# Provisional minimums (#41); Leaks, latency and cost targets follow.
-SCORE_TARGETS = {
-    "state_exact": 0.80,
-    "state_field_accuracy": 0.90,
-    "trip_recall": 0.90,
-}
+
+
+class ScoreTargets(BaseModel):
+    """Provisional minimums (#41) for run-level scores, by `TurnScores` field.
+
+    Leaks, latency and cost targets follow.
+    """
+
+    state_exact: float = 0.80
+    state_field_accuracy: float = 0.90
+    trip_recall: float = 0.90
+
+
+SCORE_TARGETS = ScoreTargets()
 P95_LATENCY_TARGET_S = 8.0
 COST_PER_TURN_TARGET_USD = 0.001
 
@@ -188,7 +197,7 @@ def summarize(
     if turns:
         agg = aggregate([t.scores for t in turns])
         leaks = agg.leaks
-        for name, target in SCORE_TARGETS.items():
+        for name, target in SCORE_TARGETS.model_dump().items():
             value = getattr(agg, name)
             flag = "ok" if value >= target else "MISSED"
             lines.append(f"  {name:<22}{value:6.2f}  target >= {target:.2f}  {flag}")
@@ -245,7 +254,10 @@ def parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(prog="python -m evals.run", description=__doc__)
     parser.add_argument("--model", help="LLM model id (default: LLM_MODEL)")
     parser.add_argument("--effort", help="Effort (default: LLM_EFFORT)")
-    parser.add_argument("--prompt-version", help="Prompt version (default: v2)")
+    default_prompt = Settings.model_fields["prompt_version"].default
+    parser.add_argument(
+        "--prompt-version", help=f"Prompt version (default: {default_prompt})"
+    )
     parser.add_argument(
         "--subset", nargs="+", default=[], help="Categories and/or case ids"
     )
@@ -322,7 +334,7 @@ def _read_back(
             )
             for o in page.data
         ]
-        spans = [o for o in observations if o.name == "chat-turn" and o.end_time]
+        spans = [o for o in observations if o.name == CHAT_TURN_SPAN and o.end_time]
         gens = [
             o for o in observations if o.type == "GENERATION" and o.level != "ERROR"
         ]

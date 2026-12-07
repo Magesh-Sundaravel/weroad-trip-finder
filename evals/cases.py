@@ -31,8 +31,10 @@ class Turn(BaseModel):
         expected_state: The full SearchState after the turn; unset fields must
             stay unset.
         expected_trip_ids: Trip IDs search returns for `expected_state`; their
-            order is checked only when `expected_state.sort` is set.
-        must_include: Trips the results must contain.
+            order is checked only when `expected_state.sort` is set. Required
+            in a sort case.
+        must_include: Trips the results must contain; not allowed in a sort
+            case.
         must_not_include: Trips the results must not contain.
         expected_labels: Alternative labels search returns, in order.
         expected_faq_ids: FAQs `answer_faq` must return during the turn.
@@ -52,6 +54,8 @@ class Turn(BaseModel):
     def _one_trip_check(self) -> Self:
         if (self.expected_trip_ids is None) == (not self.must_include):
             raise ValueError("give exactly one of expected_trip_ids or must_include")
+        if self.expected_state.sort is not None and self.expected_trip_ids is None:
+            raise ValueError("a sort case checks order: give expected_trip_ids")
         return self
 
     @property
