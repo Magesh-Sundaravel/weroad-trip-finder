@@ -13,6 +13,11 @@ def catalog():
     return load_catalog(REAL_DATA)
 
 
+def _patch_tool(catalog) -> dict:
+    tools = build_agent(catalog, Settings(_env_file=None)).tools
+    return next(t for t in tools if t["name"] == "update_search_state")
+
+
 def _raw_trips() -> list[dict]:
     return json.loads((REAL_DATA / "trips.json").read_text())["travels"]
 
@@ -29,8 +34,7 @@ def test_prompt_and_tools_are_byte_identical_across_renders(catalog) -> None:
 
 def test_tool_enums_are_the_sorted_catalog_values(catalog) -> None:
     raw = _raw_trips()
-    tools = build_agent(catalog, Settings(_env_file=None)).tools
-    props = tools[0]["input_schema"]["properties"]["set"]["properties"]
+    props = _patch_tool(catalog)["input_schema"]["properties"]["set"]["properties"]
 
     assert props["destinations"]["items"]["enum"] == sorted(
         {t["destination"] for t in raw}
@@ -54,7 +58,7 @@ def test_prompt_lists_destinations_with_their_alias_labels(catalog) -> None:
 
 
 def test_update_search_state_is_non_strict_but_closed(catalog) -> None:
-    [tool] = build_agent(catalog, Settings(_env_file=None)).tools
+    tool = _patch_tool(catalog)
     schema = tool["input_schema"]
 
     assert tool["strict"] is False

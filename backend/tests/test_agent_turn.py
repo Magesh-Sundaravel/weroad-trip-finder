@@ -218,7 +218,8 @@ def test_request_uses_settings_auto_tool_choice_and_caches_tools_and_system(
     assert system["cache_control"] == {"type": "ephemeral"}
     assert system["text"] == agent.system_prompt
     assert "thinking" not in request
-    assert [t["name"] for t in request["tools"]] == ["update_search_state"]
+    assert request["tools"] == agent.tools
+    assert "update_search_state" in [t["name"] for t in request["tools"]]
 
 
 def test_within_a_turn_model_responses_are_sent_back_unchanged(agent) -> None:
