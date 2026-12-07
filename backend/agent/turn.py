@@ -1,10 +1,12 @@
 """One chat turn: the tool-calling loop and the response built by code (ADR-0008)."""
 
+import logging
 import uuid
 from dataclasses import dataclass
 from datetime import date
 from typing import Any, Literal
 
+import anthropic
 from anthropic.types import Message
 from pydantic import BaseModel, ConfigDict
 
@@ -17,11 +19,21 @@ from config import Settings
 from search import SearchState, search
 from search.response import SearchResponse, build_response
 
+logger = logging.getLogger(__name__)
+
 # A turn is one user message plus the assistant's reply: 2 history entries.
 HISTORY_TURNS = 10
 MAX_LLM_CALLS = 5
 MAX_TOKENS = 4096
 _EPHEMERAL = {"type": "ephemeral"}
+DEGRADED_MESSAGE = "Here's what matches your current search; could you rephrase?"
+
+DegradedReason = Literal[
+    "loop_cap", "api_error", "refusal", "max_tokens", "model_context_window_exceeded"
+]
+_DEGRADED_STOP_REASONS = frozenset(
+    {"refusal", "max_tokens", "model_context_window_exceeded"}
+)
 
 
 class HistoryEntry(BaseModel):
@@ -65,13 +77,15 @@ class ChatResponse(SearchResponse):
 
 @dataclass(frozen=True)
 class TurnResult:
-    """What one turn returns (the trace is added by a later ticket)."""
+    """What one turn returns (the trace is added by a later ticket).
+
+    Attributes:
+        response: The chat response.
+        degraded_reason: Why the turn fell back to the degraded response, or None.
+    """
 
     response: ChatResponse
-
-
-class LoopLimitError(RuntimeError):
-    """The model kept calling tools past MAX_LLM_CALLS."""
+    degraded_reason: DegradedReason | None = None
 
 
 @dataclass(frozen=True)
@@ -131,6 +145,11 @@ async def run_turn(
     without tool calls. Code then searches the final state and builds every
     field of the response except `message` (rule 5).
 
+    Any failure (the MAX_LLM_CALLS cap, an API error after the SDK's
+    retries, or a refusal or truncation stop reason) gives the degraded
+    response: the last valid state, its search results, DEGRADED_MESSAGE and
+    `degraded=True`, with the reason on the turn result.
+
     Args:
         agent: The process-wide prompt, tools, catalog and settings.
         request: State, history and the new message.
@@ -138,32 +157,39 @@ async def run_turn(
         today: Demo today.
 
     Returns:
-        The turn result holding the chat response.
-
-    Raises:
-        LoopLimitError: The model was still calling tools after MAX_LLM_CALLS.
+        The turn result holding the chat response and any degraded reason.
     """
     ctx = TurnContext(state=request.state, catalog=agent.catalog, today=today)
     messages = _history(request.history) + [
         _user_message(request.message, request.state, today)
     ]
+    reason: DegradedReason | None = None
     for _ in range(MAX_LLM_CALLS):
-        msg = await client.messages.create(
-            model=agent.settings.llm_model,
-            max_tokens=MAX_TOKENS,
-            system=[
-                {
-                    "type": "text",
-                    "text": agent.system_prompt,
-                    "cache_control": _EPHEMERAL,
-                }
-            ],
-            tools=agent.tools,
-            tool_choice={"type": "auto"},
-            output_config={"effort": agent.settings.llm_effort},
-            cache_control=_EPHEMERAL,
-            messages=messages,
-        )
+        try:
+            msg = await client.messages.create(
+                model=agent.settings.llm_model,
+                max_tokens=MAX_TOKENS,
+                system=[
+                    {
+                        "type": "text",
+                        "text": agent.system_prompt,
+                        "cache_control": _EPHEMERAL,
+                    }
+                ],
+                tools=agent.tools,
+                tool_choice={"type": "auto"},
+                output_config={"effort": agent.settings.llm_effort},
+                cache_control=_EPHEMERAL,
+                messages=messages,
+            )
+        except anthropic.APIError:
+            logger.exception("LLM call failed after retries")
+            reason = "api_error"
+            break
+        if msg.stop_reason in _DEGRADED_STOP_REASONS:
+            # Checked before tools run: a truncated tool call must not run.
+            reason = msg.stop_reason
+            break
         messages.append(msg.to_param())
         calls = [b for b in msg.content if b.type == "tool_use"]
         if not calls:
@@ -181,13 +207,15 @@ async def run_turn(
             )
         messages.append({"role": "user", "content": results})
     else:
-        raise LoopLimitError(f"still calling tools after {MAX_LLM_CALLS} LLM calls")
+        reason = "loop_cap"
 
+    if reason is not None:
+        logger.warning("degraded turn: %s", reason)
     found = build_response(ctx.state, search(ctx.state, agent.catalog, today))
     response = ChatResponse(
         **dict(found),
-        message=_text(msg),
-        degraded=False,
+        message=DEGRADED_MESSAGE if reason else _text(msg),
+        degraded=reason is not None,
         turn_id=uuid.uuid4().hex,
     )
-    return TurnResult(response=response)
+    return TurnResult(response=response, degraded_reason=reason)

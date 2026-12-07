@@ -1,9 +1,11 @@
 import asyncio
 import json
 
+import anthropic
+import httpx2
 import pytest
 
-from agent import ChatRequest, build_agent, run_turn
+from agent import DEGRADED_MESSAGE, ChatRequest, build_agent, run_turn
 from catalog import load_catalog
 from config import Settings
 from search import SearchState, search
@@ -17,11 +19,15 @@ def agent():
     return build_agent(load_catalog(REAL_DATA), Settings(_env_file=None))
 
 
-def turn(agent, client, message="hi", state=None, history=()):
+def run(agent, client, message="hi", state=None, history=()):
     request = ChatRequest(
         state=state or SearchState(), history=list(history), message=message
     )
-    return asyncio.run(run_turn(agent, request, client=client, today=TODAY)).response
+    return asyncio.run(run_turn(agent, request, client=client, today=TODAY))
+
+
+def turn(agent, client, message="hi", state=None, history=()):
+    return run(agent, client, message, state, history).response
 
 
 def _tool_results(request: dict) -> list[dict]:
@@ -232,6 +238,108 @@ def test_within_a_turn_model_responses_are_sent_back_unchanged(agent) -> None:
     turn(agent, client)
 
     assert client.requests[1]["messages"][-2] == first.to_param()
+
+
+def _assert_degraded(agent, result, state: SearchState, reason: str) -> None:
+    response = result.response
+    assert response.degraded is True
+    assert result.degraded_reason == reason
+    assert response.message == DEGRADED_MESSAGE
+    assert response.state == state
+    expected = build_response(state, search(state, agent.catalog, TODAY))
+    assert response.results == expected.results
+    assert response.total_trips == expected.total_trips
+    assert response.turn_id
+
+
+def test_loop_cap_stops_after_5_llm_calls_with_a_degraded_response(agent) -> None:
+    client = ScriptedClient(
+        *[
+            reply(tool_use("update_search_state", {"set": {"max_price": 1000 + i}}))
+            for i in range(5)
+        ]
+    )
+
+    result = run(agent, client)
+
+    assert len(client.requests) == 5
+    # The 5th call's valid patch was applied before the cap: last valid state.
+    _assert_degraded(agent, result, SearchState(max_price=1004), "loop_cap")
+
+
+_REQUEST = httpx2.Request("POST", "https://api.anthropic.com/v1/messages")
+
+
+def _status_error(cls, status: int) -> anthropic.APIStatusError:
+    response = httpx2.Response(status, request=_REQUEST)
+    return cls("failed", response=response, body=None)
+
+
+API_ERRORS = [
+    pytest.param(anthropic.APIConnectionError(request=_REQUEST), id="connection"),
+    pytest.param(anthropic.APITimeoutError(request=_REQUEST), id="timeout"),
+    pytest.param(_status_error(anthropic.RateLimitError, 429), id="429"),
+    pytest.param(_status_error(anthropic.InternalServerError, 500), id="5xx"),
+]
+
+
+@pytest.mark.parametrize("error", API_ERRORS)
+def test_api_error_gives_a_degraded_response_with_the_state_unchanged(
+    agent, error: Exception
+) -> None:
+    start = SearchState(destinations=["Japan"])
+
+    result = run(agent, ScriptedClient(error), state=start)
+
+    _assert_degraded(agent, result, start, "api_error")
+
+
+def test_valid_patch_applied_before_an_api_error_is_kept(agent) -> None:
+    client = ScriptedClient(
+        reply(tool_use("update_search_state", {"set": {"max_price": 1500}})),
+        anthropic.APIConnectionError(request=_REQUEST),
+    )
+
+    result = run(agent, client, state=SearchState(destinations=["Japan"]))
+
+    _assert_degraded(
+        agent, result, SearchState(destinations=["Japan"], max_price=1500), "api_error"
+    )
+
+
+@pytest.mark.parametrize(
+    ("blocks", "stop_reason"),
+    [
+        pytest.param((), "refusal", id="refusal-empty-content"),
+        pytest.param((text("I can't help with"),), "refusal", id="refusal-with-text"),
+        pytest.param((text("Here are some trips in"),), "max_tokens", id="max_tokens"),
+        pytest.param((), "model_context_window_exceeded", id="context-window"),
+    ],
+)
+def test_refusal_or_truncation_gives_a_degraded_response(
+    agent, blocks: tuple, stop_reason: str
+) -> None:
+    start = SearchState(destinations=["Japan"])
+    client = ScriptedClient(reply(*blocks, stop_reason=stop_reason))
+
+    result = run(agent, client, state=start)
+
+    assert len(client.requests) == 1
+    _assert_degraded(agent, result, start, stop_reason)
+
+
+def test_truncated_tool_call_is_not_run(agent) -> None:
+    start = SearchState(destinations=["Japan"])
+    truncated = reply(
+        tool_use("update_search_state", {"set": {"max_price": 900}}),
+        stop_reason="max_tokens",
+    )
+    client = ScriptedClient(truncated)
+
+    result = run(agent, client, state=start)
+
+    assert len(client.requests) == 1
+    _assert_degraded(agent, result, start, "max_tokens")
 
 
 @pytest.mark.parametrize(
