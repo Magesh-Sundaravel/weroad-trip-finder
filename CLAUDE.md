@@ -25,8 +25,10 @@ uv run --project backend pre-commit run --all-files  # ruff, ruff-format, secret
 # frontend (from repo root; backend must be running)
 uv run --project backend streamlit run frontend/app.py
 
-# evals (from repo root; uses the backend environment)
-PYTHONPATH=backend uv run --project backend python -m evals.run
+# evals (from repo root; uses the backend environment; real model + Langfuse calls)
+# Langfuse experiment on the golden set; prints the summary vs targets. Exit 0 pass, 1 Leak, 2 invalid run.
+# Flags override settings for this run only; --subset takes categories and/or case ids.
+PYTHONPATH=backend uv run --project backend python -m evals.run [--model M] [--effort E] [--prompt-version V] [--subset ...] [--name N]
 
 # Langfuse model prices (once per Langfuse project, idempotent; needs LANGFUSE_* keys; from repo root)
 PYTHONPATH=backend uv run --project backend python -m observability.prices
@@ -54,7 +56,7 @@ Enforce in code (filters, validators, tests), never only in the prompt.
 
 - `backend/` — search, agent, FAQ, API. Details in `.claude/rules/backend.md`.
 - `frontend/` — Streamlit app: search page + assistant panel. Talks to the backend only through the API. Details in `.claude/rules/frontend.md`.
-- `evals/` — repo root: multi-turn conversations with expected search state / results, the runner, timestamped results.
+- `evals/` — repo root: multi-turn conversations with expected search state / results, the runner (`evals/run.py`). Run results live in Langfuse, not the repo (ADR-0012).
 - `docs/` — ADRs in `docs/adr/`, design notes, trade-offs.
 - `data/` — read-only source data. Never rewrite these files.
   - `trips.json` — `travels[]`: 50 trips (title, destination, continent, days, travel style/types, mood scores, itinerary, rating). Each has `tours[]`: 10 departures (`startingDate`, `endingDate`, `priceEur`, `basePriceEur`, `salesStatus`, `seatsLeft`, `ageBand`, …). In code, a "tour" is a **departure**.

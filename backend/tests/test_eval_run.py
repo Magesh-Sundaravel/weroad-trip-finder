@@ -1,0 +1,134 @@
+import asyncio
+
+import pytest
+
+from agent import Agent, build_agent
+from catalog import load_catalog
+from config import Settings
+from evals.cases import Case, load_cases
+from evals.run import (
+    TurnOutcome,
+    parse_args,
+    run_case,
+    run_settings,
+    select_cases,
+    summarize,
+)
+from evals.scorers import TurnScores
+from tests.fake_llm import ScriptedClient, reply, text, tool_use
+from tests.test_search import REAL_DATA, TODAY
+
+
+@pytest.fixture(scope="module")
+def agent() -> Agent:
+    return build_agent(load_catalog(REAL_DATA), Settings(_env_file=None))
+
+
+TWO_TURNS = Case.model_validate(
+    {
+        "id": "japan-then-budget",
+        "category": "refinement",
+        "notes": "test case",
+        "page_state": {},
+        "turns": [
+            {
+                "message": "Japan please",
+                "expected_state": {"destinations": ["Japan"]},
+                "expected_trip_ids": [],
+                "expected_labels": [],
+            },
+            {
+                "message": "under 2000",
+                "expected_state": {"destinations": ["Japan"], "max_price": 2000},
+                "expected_trip_ids": [],
+                "expected_labels": [],
+            },
+        ],
+    }
+)
+
+
+def test_a_case_carries_state_and_history_into_the_next_turn(agent: Agent) -> None:
+    client = ScriptedClient(
+        reply(tool_use("update_search_state", {"set": {"destinations": ["Japan"]}})),
+        reply(text("Here are trips to Japan.")),
+        reply(tool_use("update_search_state", {"set": {"max_price": 2000}})),
+        reply(text("Japan under 2000.")),
+    )
+
+    outcomes = asyncio.run(run_case(TWO_TURNS, agent, client=client, today=TODAY))
+
+    turn2_messages = client.requests[2]["messages"]
+    assert turn2_messages[0] == {"role": "user", "content": "Japan please"}
+    assert turn2_messages[1] == {
+        "role": "assistant",
+        "content": "Here are trips to Japan.",
+    }
+    assert '"destinations":["Japan"]' in turn2_messages[2]["content"]
+    assert [o.scores.state_exact for o in outcomes] == [1, 1]
+    assert [o.degraded_reason for o in outcomes] == [None, None]
+
+
+def test_subset_selects_by_category_and_case_id() -> None:
+    picked = select_cases(load_cases(), ["faq", "cooking-then-dates"])
+    assert [c.id for c in picked] == [
+        "cooking-then-dates",
+        "faq-flights",
+        "faq-currency-peru",
+        "faq-cancel-booking",
+    ]
+
+
+def test_flags_override_model_effort_and_prompt_for_the_run() -> None:
+    settings = run_settings(
+        parse_args(["--model", "m-x", "--effort", "high", "--prompt-version", "v9"])
+    )
+    assert (settings.llm_model, settings.llm_effort, settings.prompt_version) == (
+        "m-x",
+        "high",
+        "v9",
+    )
+    assert settings.trace_source == "eval"
+
+
+def test_an_unknown_subset_token_is_an_error() -> None:
+    with pytest.raises(ValueError, match="nope"):
+        select_cases(load_cases(), ["faq", "nope"])
+
+
+def _outcome(leaks: int = 0, reason: str | None = None) -> TurnOutcome:
+    scores = TurnScores(
+        state_exact=1,
+        state_field_accuracy=1,
+        trip_recall=1,
+        alternatives_match=1,
+        leaks=leaks,
+    )
+    return TurnOutcome(scores=scores, degraded_reason=reason, llm_calls=2)
+
+
+@pytest.mark.parametrize(
+    ("outcomes", "code", "verdict"),
+    [
+        ({"a": [_outcome()], "b": [_outcome()]}, 0, "Verdict: PASS"),
+        ({"a": [_outcome()], "b": [_outcome(leaks=1)]}, 1, "Verdict: FAIL"),
+        ({"a": [_outcome()], "b": [_outcome(reason="api_error")]}, 2, "INVALID"),
+        ({"a": [_outcome()]}, 2, "did not run: b"),
+    ],
+)
+def test_verdict_fails_on_leaks_and_is_invalid_on_api_errors_or_missing_cases(
+    outcomes: dict, code: int, verdict: str
+) -> None:
+    text, exit_code = summarize("run", outcomes, ["a", "b"], [1.0, 9.0], 0.003)
+    assert exit_code == code
+    assert verdict in text
+
+
+def test_summary_flags_missed_targets_without_failing() -> None:
+    low = _outcome().scores.model_copy(update={"state_exact": 0})
+    outcomes = {"a": [TurnOutcome(low, None, 1), _outcome(), _outcome(), _outcome()]}
+    summary, code = summarize("run", outcomes, ["a"], [1.0, 2.0, 3.0, 9.0], 0.002)
+    assert code == 0
+    assert "state_exact             0.75  target >= 0.80  MISSED" in summary
+    assert "p50 2.0 s / p95 9.0 s" in summary
+    assert "$0.00050" in summary

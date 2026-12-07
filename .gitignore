@@ -17,6 +17,3 @@ wheels/
 # Editor
 .vscode/
 
-# Turn traces (TRACE_DIR)
-traces/
-

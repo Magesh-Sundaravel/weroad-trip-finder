@@ -18,3 +18,14 @@ Each `/chat` turn was written as one JSON line to a local daily file, with a cos
 - Data access window: the Hobby plan shows 30 days of history ("Access to historical data: 30 days"; older data is still stored and visible again after an upgrade; langfuse.com/pricing, checked 2026-12-07). Anything older than 30 days can't be looked up on Hobby.
 - So ADRs quote the numbers behind a decision inline, with the Langfuse run name; they never point at a run alone.
 - Cost depends on the Langfuse model prices being right: a model with no price shows $0. `observability.prices` must be rerun when a model or a cache lifetime (ADR-0010) changes.
+- Eval traffic is in the `sdk-experiment` environment, not `eval`. Inside `run_experiment` the Langfuse SDK (5.3.0) forces `sdk-experiment` on every span of the item trace, including the turn spans, generations and tool observations, and there is no override (a propagated environment is replaced). The `eval` trace source therefore never shows on eval traces; it is kept in the run metadata (`trace_source`). Filter eval traffic by environment `sdk-experiment` or by the `trip-finder-golden` dataset; `/chat` traffic stays in `dev`.
+
+## Baseline
+
+Full golden-set run, `claude-haiku-5-5`, effort low, prompt v1 (#41).
+
+- Langfuse run name: `<run name>`
+- Commit: `<sha>`
+- Scores: `state_exact` <x>, `state_field_accuracy` <x>, `trip_recall` <x>, `alternatives_match` <x>, Leaks <n>
+- Latency per turn: p50 <x> s, p95 <x> s
+- Cost: $<x> per turn, $<x> total (about $0.03 expected)
