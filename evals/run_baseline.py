@@ -1,7 +1,7 @@
 """Temporary tool-use benchmark: behaviour, cost and latency, no correctness.
 
-Runs `evals/baseline_cases.json` on the real model (LLM_MODEL), one turn at a
-time, and writes `evals/results/<label>-<timestamp>/traces.jsonl` and
+Runs the golden set `evals/cases.json` on the real model (LLM_MODEL), one turn
+at a time, and writes `evals/results/<label>-<timestamp>/traces.jsonl` and
 `summary.json`. Phase 4 moves the cases to a Langfuse dataset.
 
     PYTHONPATH=backend uv run --project backend python -m evals.run_baseline --label 4-tools
@@ -21,10 +21,10 @@ from agent import ChatRequest, HistoryEntry, build_agent, build_client, run_turn
 from agent.trace import TraceRecord
 from catalog import load_catalog
 from config import Settings
-from search import SearchState
+
+from evals.cases import Case, load_cases
 
 EVALS_DIR = Path(__file__).resolve().parent
-CASES_PATH = EVALS_DIR / "baseline_cases.json"
 SEARCH = "search_trips"
 UPDATE = "update_search_state"
 logger = logging.getLogger("evals.run_baseline")
@@ -43,7 +43,7 @@ def _percentile(values: list[float], p: float) -> float:
     return ordered[max(0, math.ceil(p / 100 * len(ordered)) - 1)]
 
 
-async def run_cases(cases: list[dict[str, Any]], traces_path: Path) -> list[dict]:
+async def run_cases(cases: list[Case], traces_path: Path) -> list[dict]:
     """Run every case in order; return one entry per turn (ids plus trace)."""
     settings = Settings(trace_source="eval")
     catalog = load_catalog(settings.data_dir)
@@ -52,10 +52,10 @@ async def run_cases(cases: list[dict[str, Any]], traces_path: Path) -> list[dict
     turns = []
     with traces_path.open("w", encoding="utf-8") as f:
         for case in cases:
-            state = SearchState.model_validate(case["initial_state"])
+            state = case.page_state
             state.check_against(catalog)
             history: list[HistoryEntry] = []
-            for i, message in enumerate(case["messages"]):
+            for i, message in enumerate(t.message for t in case.turns):
                 request = ChatRequest(state=state, history=history, message=message)
                 result = await run_turn(
                     agent, request, client=client, today=settings.demo_today
@@ -63,7 +63,7 @@ async def run_cases(cases: list[dict[str, Any]], traces_path: Path) -> list[dict
                 f.write(result.trace.model_dump_json() + "\n")
                 f.flush()
                 logger.info(
-                    f"{case['id']}[{i}] {result.trace.totals.latency_ms:.0f} ms "
+                    f"{case.id}[{i}] {result.trace.totals.latency_ms:.0f} ms "
                     f"tools={[c.name for c in result.trace.tool_calls]}"
                     + (
                         f" DEGRADED={result.degraded_reason}"
@@ -72,7 +72,7 @@ async def run_cases(cases: list[dict[str, Any]], traces_path: Path) -> list[dict
                     )
                 )
                 turns.append(
-                    {"case_id": case["id"], "turn_index": i, "trace": result.trace}
+                    {"case_id": case.id, "turn_index": i, "trace": result.trace}
                 )
                 state = result.response.state
                 history += [
@@ -173,7 +173,7 @@ def main() -> None:
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
     out_dir = EVALS_DIR / "results" / f"{args.label}-{stamp}"
     out_dir.mkdir(parents=True)
-    cases = json.loads(CASES_PATH.read_text(encoding="utf-8"))["cases"]
+    cases = load_cases()
 
     turns = asyncio.run(run_cases(cases, out_dir / "traces.jsonl"))
     summary = {"label": args.label, **summarize(turns)}
