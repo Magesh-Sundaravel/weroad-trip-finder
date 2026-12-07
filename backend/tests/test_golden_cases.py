@@ -5,6 +5,8 @@ Demo today must return exactly the expected trip IDs and Alternative labels.
 The expectations are literals reviewed against the data, not recomputed here.
 """
 
+import re
+from collections import Counter
 from datetime import date
 
 import pytest
@@ -31,6 +33,47 @@ def catalog():
 def test_case_ids_are_unique():
     ids = [case.id for case in CASES]
     assert len(ids) == len(set(ids))
+
+
+def test_golden_set_has_the_agreed_category_counts():
+    counts = Counter(case.category for case in CASES)
+
+    assert counts == {
+        "parsing": 6,
+        "refinement": 6,
+        "page-state": 4,
+        "zero-results": 4,
+        "traps": 4,
+        "text-vs-travel-types": 3,
+        "faq": 3,
+    }
+
+
+@pytest.mark.parametrize(
+    "case", [c for c in CASES if c.category == "traps"], ids=lambda c: c.id
+)
+def test_trap_notes_name_a_departure_that_is_not_bookable_for_the_case(catalog, case):
+    named = re.findall(r"departure (\d+-\d+)", case.notes)
+    assert named, "a trap case names its target departure in its notes"
+
+    for departure_id in named:
+        d = catalog.get_departure(departure_id)
+        assert (
+            d.sales_status in {"SOLD_OUT", "WAITING_LIST"}
+            or d.start_date < TODAY
+            or any(
+                t.expected_state.travelers and d.seats_left < t.expected_state.travelers
+                for t in case.turns
+            )
+        ), departure_id
+
+
+def test_zero_results_cases_end_in_labelled_alternatives():
+    for case in CASES:
+        if case.category == "zero-results":
+            last = case.turns[-1]
+            assert last.expected_trip_ids == [], case.id
+            assert last.expected_labels, case.id
 
 
 def test_every_case_has_turns():
