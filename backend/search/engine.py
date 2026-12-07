@@ -28,7 +28,8 @@ def search(
             that is not in `catalog`.
 
     Returns:
-        The result; `total` counts matching trips before the `limit` cut.
+        The result; `total_trips` and `total_departures` count matching trips
+        and their matching departures before the `limit` cut.
     """
     state.check_against(catalog)
     ordered = _strict_hits(state, catalog, today)
@@ -42,7 +43,8 @@ def search(
                 no_results = NoResults(suggest_remove=set_constraints(state))
     return SearchResult(
         hits=tuple(ordered[:limit]),
-        total=len(ordered),
+        total_trips=len(ordered),
+        total_departures=sum(len(h.departures) for h in ordered),
         alternatives=alternatives,
         no_results=no_results,
     )
