@@ -16,6 +16,7 @@ from agent.context import TurnContext
 from agent.prompt import render_system_prompt
 from agent.tools import run_tool, tool_params
 from agent.trace import (
+    PRICES,
     LLMCallTrace,
     Price,
     ToolCallTrace,
@@ -109,7 +110,8 @@ class Agent:
         settings: Model, effort and prompt version.
         system_prompt: The rendered, byte-stable system prompt.
         tools: The tool definitions sent with every request.
-        price: Price of the configured model, for the trace's cost.
+        price: Price of the configured model; the trace's cost uses it when
+            the model that answered has no price.
     """
 
     catalog: Catalog
@@ -217,7 +219,7 @@ async def run_turn(
             reason = "api_error"
             break
         llm_calls.append(LLMCallTrace.from_message(msg, _ms_since(call_started)))
-        cost += cost_usd(msg.usage, agent.price)
+        cost += cost_usd(msg.usage, PRICES.get(msg.model, agent.price))
         if msg.stop_reason in _DEGRADED_STOP_REASONS:
             # Checked before tools run: a truncated tool call must not run.
             reason = msg.stop_reason
@@ -253,9 +255,9 @@ async def run_turn(
 
     if reason is not None:
         logger.warning("degraded turn: %s", reason)
-    found = build_response(ctx.state, search(ctx.state, agent.catalog, today))
+    final = build_response(ctx.state, search(ctx.state, agent.catalog, today))
     response = ChatResponse(
-        **dict(found),
+        **dict(final),
         message=DEGRADED_MESSAGE if reason else _text(msg),
         degraded=reason is not None,
         turn_id=uuid.uuid4().hex,

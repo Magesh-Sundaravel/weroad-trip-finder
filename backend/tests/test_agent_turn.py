@@ -1,11 +1,21 @@
 import asyncio
 import json
+from collections.abc import Sequence
+from typing import Any
 
 import anthropic
 import httpx2
 import pytest
 
-from agent import DEGRADED_MESSAGE, ChatRequest, build_agent, run_turn
+from agent import (
+    DEGRADED_MESSAGE,
+    Agent,
+    ChatRequest,
+    ChatResponse,
+    TurnResult,
+    build_agent,
+    run_turn,
+)
 from catalog import load_catalog
 from config import Settings
 from search import SearchState, search
@@ -15,18 +25,30 @@ from tests.test_search import REAL_DATA, TODAY
 
 
 @pytest.fixture(scope="module")
-def agent():
+def agent() -> Agent:
     return build_agent(load_catalog(REAL_DATA), Settings(_env_file=None))
 
 
-def run(agent, client, message="hi", state=None, history=()):
+def run(
+    agent: Agent,
+    client: ScriptedClient,
+    message: str = "hi",
+    state: SearchState | None = None,
+    history: Sequence[dict[str, str]] = (),
+) -> TurnResult:
     request = ChatRequest(
         state=state or SearchState(), history=list(history), message=message
     )
     return asyncio.run(run_turn(agent, request, client=client, today=TODAY))
 
 
-def turn(agent, client, message="hi", state=None, history=()):
+def turn(
+    agent: Agent,
+    client: ScriptedClient,
+    message: str = "hi",
+    state: SearchState | None = None,
+    history: Sequence[dict[str, str]] = (),
+) -> ChatResponse:
     return run(agent, client, message, state, history).response
 
 
@@ -34,7 +56,9 @@ def _tool_results(request: dict) -> list[dict]:
     return request["messages"][-1]["content"]
 
 
-def test_valid_set_patch_changes_state_and_results_match_its_search(agent) -> None:
+def test_valid_set_patch_changes_state_and_results_match_its_search(
+    agent: Agent,
+) -> None:
     client = ScriptedClient(
         reply(tool_use("update_search_state", {"set": {"max_price": 1500}})),
         reply(text("Here are trips under €1,500.")),
@@ -67,7 +91,7 @@ def test_valid_set_patch_changes_state_and_results_match_its_search(agent) -> No
     ],
 )
 def test_invalid_patch_is_a_tool_error_and_the_retry_succeeds(
-    agent, bad_set: dict, problem: str, valid_option: str | None
+    agent: Agent, bad_set: dict, problem: str, valid_option: str | None
 ) -> None:
     start = SearchState(max_price=2000)
     client = ScriptedClient(
@@ -90,7 +114,7 @@ def test_invalid_patch_is_a_tool_error_and_the_retry_succeeds(
     assert response.state == SearchState(max_price=2000, destinations=["Japan"])
 
 
-def test_failed_patch_leaves_the_state_unchanged(agent) -> None:
+def test_failed_patch_leaves_the_state_unchanged(agent: Agent) -> None:
     start = SearchState(destinations=["Japan"])
     client = ScriptedClient(
         reply(
@@ -107,7 +131,7 @@ def test_failed_patch_leaves_the_state_unchanged(agent) -> None:
     assert response.state == start
 
 
-def test_tool_result_summarizes_the_search(agent) -> None:
+def test_tool_result_summarizes_the_search(agent: Agent) -> None:
     client = ScriptedClient(
         reply(tool_use("update_search_state", {"set": {"destinations": ["Japan"]}})),
         reply(text("ok")),
@@ -126,7 +150,7 @@ def test_tool_result_summarizes_the_search(agent) -> None:
     assert summary["no_results"] is None
 
 
-def test_rule_5_results_come_only_from_search_not_the_model_text(agent) -> None:
+def test_rule_5_results_come_only_from_search_not_the_model_text(agent: Agent) -> None:
     state = SearchState(destinations=["Japan"])
     invented = "Book 'Atlantis Deluxe' on 2026-11-01 for €49, 30 seats left!"
     client = ScriptedClient(reply(text(invented)))
@@ -141,7 +165,7 @@ def test_rule_5_results_come_only_from_search_not_the_model_text(agent) -> None:
     assert all(d.price_eur != 49 for r in response.results for d in r.departures)
 
 
-def test_unknown_tool_is_a_tool_error(agent) -> None:
+def test_unknown_tool_is_a_tool_error(agent: Agent) -> None:
     client = ScriptedClient(
         reply(tool_use("book_trip", {"id": 1})),
         reply(text("I can't book.")),
@@ -154,7 +178,9 @@ def test_unknown_tool_is_a_tool_error(agent) -> None:
     assert "update_search_state" in error["content"]
 
 
-def test_several_tool_calls_run_in_order_and_return_in_one_message(agent) -> None:
+def test_several_tool_calls_run_in_order_and_return_in_one_message(
+    agent: Agent,
+) -> None:
     client = ScriptedClient(
         reply(
             tool_use("update_search_state", {"set": {"max_price": 3000}}, id="a"),
@@ -170,7 +196,7 @@ def test_several_tool_calls_run_in_order_and_return_in_one_message(agent) -> Non
 
 
 def test_request_sends_only_the_last_10_turns_of_text_then_today_and_state(
-    agent,
+    agent: Agent,
 ) -> None:
     history = [
         {"role": role, "text": f"{role} {i}"}
@@ -194,7 +220,7 @@ def test_request_sends_only_the_last_10_turns_of_text_then_today_and_state(
     assert new["content"].endswith("cheaper please")
 
 
-def test_history_starts_with_a_user_message(agent) -> None:
+def test_history_starts_with_a_user_message(agent: Agent) -> None:
     history = [
         {"role": "assistant", "text": "Hi! How can I help?"},
         {"role": "user", "text": "Japan"},
@@ -209,7 +235,7 @@ def test_history_starts_with_a_user_message(agent) -> None:
 
 
 def test_request_uses_settings_auto_tool_choice_and_caches_tools_and_system(
-    agent,
+    agent: Agent,
 ) -> None:
     client = ScriptedClient(reply(text("ok")))
 
@@ -228,7 +254,7 @@ def test_request_uses_settings_auto_tool_choice_and_caches_tools_and_system(
     assert "update_search_state" in [t["name"] for t in request["tools"]]
 
 
-def test_within_a_turn_model_responses_are_sent_back_unchanged(agent) -> None:
+def test_within_a_turn_model_responses_are_sent_back_unchanged(agent: Agent) -> None:
     first = reply(
         text("Let me update that."),
         tool_use("update_search_state", {"set": {"max_price": 1500}}),
@@ -240,7 +266,9 @@ def test_within_a_turn_model_responses_are_sent_back_unchanged(agent) -> None:
     assert client.requests[1]["messages"][-2] == first.to_param()
 
 
-def _patch_turn(agent, patch: dict, start: SearchState):
+def _patch_turn(
+    agent: Agent, patch: dict, start: SearchState
+) -> tuple[ChatResponse, dict[str, Any]]:
     client = ScriptedClient(
         reply(tool_use("update_search_state", patch)), reply(text("ok"))
     )
@@ -281,7 +309,7 @@ def _patch_turn(agent, patch: dict, start: SearchState):
     ids=["add", "remove", "clear", "set-add-remove-clear-in-order"],
 )
 def test_patch_operations_give_the_expected_state(
-    agent, start: SearchState, patch: dict, expected: SearchState
+    agent: Agent, start: SearchState, patch: dict, expected: SearchState
 ) -> None:
     response, result = _patch_turn(agent, patch, start)
 
@@ -307,7 +335,7 @@ def test_patch_operations_give_the_expected_state(
     ],
 )
 def test_invalid_operation_is_a_tool_error_and_keeps_the_state(
-    agent, patch: dict, problem: str, valid_option: str
+    agent: Agent, patch: dict, problem: str, valid_option: str
 ) -> None:
     start = SearchState(destinations=["Japan"], max_price=2000)
 
@@ -320,7 +348,28 @@ def test_invalid_operation_is_a_tool_error_and_keeps_the_state(
     assert response.state == start
 
 
-def test_mood_levels_map_to_minimum_scores(agent) -> None:
+@pytest.mark.parametrize(
+    "patch",
+    [
+        {"set": {"destinations": None}, "add": {"destinations": ["Vietnam"]}},
+        {"set": {"destinations": None}, "remove": {"destinations": ["Japan"]}},
+    ],
+    ids=["add-after-null", "remove-after-null"],
+)
+def test_list_op_on_a_field_nulled_by_set_is_a_tool_error(
+    agent: Agent, patch: dict[str, Any]
+) -> None:
+    start = SearchState(destinations=["Japan"], max_price=2000)
+
+    response, result = _patch_turn(agent, patch, start)
+
+    assert result["is_error"] is True
+    assert "state is unchanged" in result["content"]
+    assert "destinations" in result["content"]
+    assert response.state == start
+
+
+def test_mood_levels_map_to_minimum_scores(agent: Agent) -> None:
     response, _ = _patch_turn(
         agent,
         {"set": {"moods": {"relax": "strong", "culture": "some"}}},
@@ -331,7 +380,7 @@ def test_mood_levels_map_to_minimum_scores(agent) -> None:
 
 
 def test_search_trips_searches_the_current_state_and_ignores_a_model_state(
-    agent,
+    agent: Agent,
 ) -> None:
     start = SearchState(destinations=["Japan"])
     client = ScriptedClient(
@@ -349,7 +398,9 @@ def test_search_trips_searches_the_current_state_and_ignores_a_model_state(
     assert response.state == start
 
 
-def _assert_degraded(agent, result, state: SearchState, reason: str) -> None:
+def _assert_degraded(
+    agent: Agent, result: TurnResult, state: SearchState, reason: str
+) -> None:
     response = result.response
     assert response.degraded is True
     assert result.degraded_reason == reason
@@ -361,7 +412,9 @@ def _assert_degraded(agent, result, state: SearchState, reason: str) -> None:
     assert response.turn_id
 
 
-def test_loop_cap_stops_after_5_llm_calls_with_a_degraded_response(agent) -> None:
+def test_loop_cap_stops_after_5_llm_calls_with_a_degraded_response(
+    agent: Agent,
+) -> None:
     client = ScriptedClient(
         *[
             reply(tool_use("update_search_state", {"set": {"max_price": 1000 + i}}))
@@ -379,7 +432,9 @@ def test_loop_cap_stops_after_5_llm_calls_with_a_degraded_response(agent) -> Non
 _REQUEST = httpx2.Request("POST", "https://api.anthropic.com/v1/messages")
 
 
-def _status_error(cls, status: int) -> anthropic.APIStatusError:
+def _status_error(
+    cls: type[anthropic.APIStatusError], status: int
+) -> anthropic.APIStatusError:
     response = httpx2.Response(status, request=_REQUEST)
     return cls("failed", response=response, body=None)
 
@@ -394,7 +449,7 @@ API_ERRORS = [
 
 @pytest.mark.parametrize("error", API_ERRORS)
 def test_api_error_gives_a_degraded_response_with_the_state_unchanged(
-    agent, error: Exception
+    agent: Agent, error: Exception
 ) -> None:
     start = SearchState(destinations=["Japan"])
 
@@ -403,7 +458,7 @@ def test_api_error_gives_a_degraded_response_with_the_state_unchanged(
     _assert_degraded(agent, result, start, "api_error")
 
 
-def test_valid_patch_applied_before_an_api_error_is_kept(agent) -> None:
+def test_valid_patch_applied_before_an_api_error_is_kept(agent: Agent) -> None:
     client = ScriptedClient(
         reply(tool_use("update_search_state", {"set": {"max_price": 1500}})),
         anthropic.APIConnectionError(request=_REQUEST),
@@ -426,7 +481,7 @@ def test_valid_patch_applied_before_an_api_error_is_kept(agent) -> None:
     ],
 )
 def test_refusal_or_truncation_gives_a_degraded_response(
-    agent, blocks: tuple, stop_reason: str
+    agent: Agent, blocks: tuple, stop_reason: str
 ) -> None:
     start = SearchState(destinations=["Japan"])
     client = ScriptedClient(reply(*blocks, stop_reason=stop_reason))
@@ -437,7 +492,7 @@ def test_refusal_or_truncation_gives_a_degraded_response(
     _assert_degraded(agent, result, start, stop_reason)
 
 
-def test_truncated_tool_call_is_not_run(agent) -> None:
+def test_truncated_tool_call_is_not_run(agent: Agent) -> None:
     start = SearchState(destinations=["Japan"])
     truncated = reply(
         tool_use("update_search_state", {"set": {"max_price": 900}}),
@@ -469,7 +524,7 @@ def test_truncated_tool_call_is_not_run(agent) -> None:
     ],
 )
 def test_get_trip_details_returns_details_and_only_bookable_departures(
-    agent, trip_id: int, title: str, bookable_ids: list[str]
+    agent: Agent, trip_id: int, title: str, bookable_ids: list[str]
 ) -> None:
     start = SearchState(destinations=["Japan"])
     client = ScriptedClient(
@@ -495,7 +550,7 @@ def test_get_trip_details_returns_details_and_only_bookable_departures(
 
 @pytest.mark.parametrize("bad_id", [9999, "2", None])
 def test_get_trip_details_unknown_id_is_a_tool_error_and_the_turn_continues(
-    agent, bad_id
+    agent: Agent, bad_id: object
 ) -> None:
     client = ScriptedClient(
         reply(tool_use("get_trip_details", {"trip_id": bad_id})),
@@ -513,7 +568,7 @@ def test_get_trip_details_unknown_id_is_a_tool_error_and_the_turn_continues(
     assert response.message == "Here it is."
 
 
-def test_get_trip_details_for_trip_2_has_its_rating_and_moods(agent) -> None:
+def test_get_trip_details_for_trip_2_has_its_rating_and_moods(agent: Agent) -> None:
     client = ScriptedClient(
         reply(tool_use("get_trip_details", {"trip_id": 2})),
         reply(text("ok")),

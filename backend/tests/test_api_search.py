@@ -1,16 +1,18 @@
+from collections.abc import Iterator
 from datetime import date
 
 import pytest
 from fastapi.testclient import TestClient
 
-from api.deps import get_catalog
+from api.deps import get_catalog, get_llm_client
 from config import get_settings
 from main import app
+from tests.fake_llm import ScriptedClient
 from tests.test_search import TODAY, catalog_of, dep, trip
 
 
 @pytest.fixture
-def client():
+def client() -> Iterator[TestClient]:
     with TestClient(app) as c:
         yield c
     app.dependency_overrides.clear()
@@ -61,6 +63,17 @@ def test_invalid_state_returns_422_with_the_error(
 
     assert response.status_code == 422
     assert message in response.text
+
+
+def test_search_makes_no_llm_call(client: TestClient) -> None:
+    fake = ScriptedClient()
+    app.dependency_overrides[get_llm_client] = lambda: fake
+    app.state.llm_client = fake
+
+    response = client.post("/search", json={"state": {"destinations": ["Japan"]}})
+
+    assert response.status_code == 200
+    assert fake.requests == []
 
 
 @pytest.fixture

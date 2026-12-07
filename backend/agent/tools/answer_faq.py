@@ -1,4 +1,4 @@
-"""`answer_faq`: find the FAQs that answer a practical question (decision 9).
+"""`answer_faq`: find the FAQs that answer a practical question (spec #18, FAQ module).
 
 Read-only: it never changes the state, so the turn's results are unaffected.
 """

@@ -4,6 +4,7 @@ Non-strict (ADR-0009): the Patch has too many optional fields for the API's
 strict-schema limits. The schema still lists the enums; code re-validates.
 """
 
+from collections.abc import Iterable
 from datetime import date
 from typing import Any
 
@@ -120,7 +121,7 @@ class StateUpdated(BaseModel):
     results: ResultsSummary
 
 
-def _problem(exc: ValidationError) -> str:
+def _describe_errors(exc: ValidationError) -> str:
     return "; ".join(
         f"{'.'.join(str(p) for p in e['loc']) or 'state'}: {e['msg']}"
         for e in exc.errors()
@@ -141,6 +142,15 @@ def _mood_scores(moods: Any) -> dict[str, int]:
     return {mood: vocab.MOOD_LEVELS[level] for mood, level in moods.items()}
 
 
+def _check_known(op: str, fields: Iterable[str], settable: dict[str, Any]) -> None:
+    unknown = sorted(set(fields) - set(settable))
+    if unknown:
+        raise ValueError(
+            f"Unknown field in {op}: {', '.join(unknown)}. "
+            f"Valid: {', '.join(sorted(settable))}"
+        )
+
+
 def _check_list_op(op: str, values: dict[str, Any]) -> None:
     unknown = sorted(set(values) - set(LIST_FIELDS))
     if unknown:
@@ -151,6 +161,15 @@ def _check_list_op(op: str, values: dict[str, Any]) -> None:
     for field, items in values.items():
         if not isinstance(items, list):
             raise ValueError(f"{op}.{field} must be a list of values")
+
+
+def _check_still_list(op: str, field: str, value: Any) -> None:
+    """Reject add/remove on a list field that `set` replaced with a non-list."""
+    if not isinstance(value, list):
+        raise ValueError(
+            f"{op}.{field}: set.{field} made it {value!r}, not a list. "
+            f"Set {field} to a list, or don't set it in the same Patch."
+        )
 
 
 def apply_patch(
@@ -175,30 +194,22 @@ def apply_patch(
         patch = Patch.model_validate(args)
     except ValidationError as exc:
         raise ValueError(
-            f"{_problem(exc)}. Valid operations: add, clear, remove, set"
+            f"{_describe_errors(exc)}. Valid operations: add, clear, remove, set"
         ) from exc
     settable = _set_properties(catalog)
-    unknown = sorted(set(patch.set) - set(settable))
-    if unknown:
-        raise ValueError(
-            f"Unknown field in set: {', '.join(unknown)}. "
-            f"Valid: {', '.join(sorted(settable))}"
-        )
+    _check_known("set", patch.set, settable)
     _check_list_op("add", patch.add)
     _check_list_op("remove", patch.remove)
-    unknown = sorted(set(patch.clear) - set(settable))
-    if unknown:
-        raise ValueError(
-            f"Unknown field in clear: {', '.join(unknown)}. "
-            f"Valid: {', '.join(sorted(settable))}"
-        )
+    _check_known("clear", patch.clear, settable)
 
     merged = state.model_dump(mode="json") | patch.set
     if "moods" in patch.set:
         merged["moods"] = _mood_scores(patch.set["moods"])
     for field, items in patch.add.items():
+        _check_still_list("add", field, merged[field])
         merged[field] = merged[field] + [v for v in items if v not in merged[field]]
     for field, items in patch.remove.items():
+        _check_still_list("remove", field, merged[field])
         missing = [str(v) for v in items if v not in merged[field]]
         if missing:
             raise ValueError(
@@ -213,7 +224,7 @@ def apply_patch(
     try:
         new = SearchState.model_validate(merged)
     except ValidationError as exc:
-        raise ValueError(_problem(exc)) from exc
+        raise ValueError(_describe_errors(exc)) from exc
     new.check_against(catalog)
     if new.date_to and new.date_to < today:
         raise ValueError(

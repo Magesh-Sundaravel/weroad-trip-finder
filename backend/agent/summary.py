@@ -2,7 +2,7 @@ from datetime import date
 
 from pydantic import BaseModel
 
-from catalog import SalesStatus
+from catalog import Departure, SalesStatus
 from search import Constraint, NoResults, SearchResult, TripHit
 
 MAX_DEPARTURES_PER_TRIP = 3
@@ -17,6 +17,18 @@ class DepartureSummary(BaseModel):
     price_eur: int
     sales_status: SalesStatus
     seats_left: int
+
+    @classmethod
+    def from_departure(cls, d: Departure) -> "DepartureSummary":
+        """Summarize a catalog departure."""
+        return cls(
+            id=d.id,
+            start_date=d.start_date,
+            end_date=d.end_date,
+            price_eur=d.price_eur,
+            sales_status=d.sales_status,
+            seats_left=d.seats_left,
+        )
 
 
 class TripSummary(BaseModel):
@@ -63,14 +75,7 @@ def _trip(hit: TripHit) -> TripSummary:
         destination=hit.trip.destination,
         days=hit.trip.number_of_days,
         departures=[
-            DepartureSummary(
-                id=d.id,
-                start_date=d.start_date,
-                end_date=d.end_date,
-                price_eur=d.price_eur,
-                sales_status=d.sales_status,
-                seats_left=d.seats_left,
-            )
+            DepartureSummary.from_departure(d)
             for d in hit.departures[:MAX_DEPARTURES_PER_TRIP]
         ],
     )

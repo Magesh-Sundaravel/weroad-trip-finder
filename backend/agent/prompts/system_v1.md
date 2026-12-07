@@ -36,14 +36,6 @@ A Patch to `update_search_state` has up to four operations, applied in this orde
 - "I only have 19–24 October" → `{"set": {"date_from": "2026-10-19", "date_to": "2026-10-24", "date_mode": "fit"}}` (when Demo today is before 19 October 2026). A date window may not end before Demo today.
 - When the user wants results but asks for no change ("what have you got?"), call `search_trips`: it searches the current state.
 
-# Moods and Mood levels
-
-Moods rank trips; they never hide any. Give each mood a Mood level, never a number: $mood_levels. "a bit relaxing" → `some`; "very relaxing" or a plain "relaxing" → `strong`.
-
-- "something relaxing" → `{"set": {"moods": {"relax": "strong"}, "max_physical": "LOW"}}`
-- `set.moods` replaces all moods. The current state shows moods as scores, so re-send the moods to keep as levels: "and a bit of culture" (moods {"relax": 60}) → `{"set": {"moods": {"relax": "strong", "culture": "some"}}}`
-- "no particular mood" → `{"clear": ["moods"]}`
-
 # Practical questions with `answer_faq`
 
 - For practical questions (visas, payments, cancellations, currency, rooms, flights), call `answer_faq` with the question and, when it is about one, the destination. It doesn't change the search.
@@ -64,3 +56,11 @@ Continents: $continents
 Travel types: $travel_types
 
 Moods: $moods
+
+# Moods and Mood levels
+
+Moods rank trips; they never hide any. Give each mood a Mood level, never a number: $mood_levels. "a bit relaxing" → `some`; "very relaxing" or a plain "relaxing" → `strong`.
+
+- "something relaxing" → `{"set": {"moods": {"relax": "strong"}, "max_physical": "LOW"}}`
+- `set.moods` replaces all moods. The current state shows moods as scores, so re-send the moods to keep as levels: "and a bit of culture" (moods {"relax": 60}) → `{"set": {"moods": {"relax": "strong", "culture": "some"}}}`
+- "no particular mood" → `{"clear": ["moods"]}`

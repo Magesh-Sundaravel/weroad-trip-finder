@@ -237,7 +237,7 @@ def test_default_order_is_earliest_departure_then_trip_id():
     assert [d.id for d in result.hits[2].departures] == ["a2", "a1"]
 
 
-def test_totals_are_before_limit_and_hits_are_cut():
+def test_totals_are_before_limit_and_hits_are_cut() -> None:
     cat = catalog_of(
         *(
             trip(i, [dep(f"d{i}"), dep(f"e{i}", start="2026-11-20")])
@@ -250,7 +250,7 @@ def test_totals_are_before_limit_and_hits_are_cut():
     assert hit_ids(result) == [1, 2]
 
 
-def test_total_departures_counts_only_departures_matching_every_filter():
+def test_total_departures_counts_only_departures_matching_every_filter() -> None:
     cat = catalog_of(
         trip(1, [dep("cheap", priceEur=500), dep("dear", priceEur=900)]),
         trip(
@@ -266,7 +266,7 @@ def test_total_departures_counts_only_departures_matching_every_filter():
     assert result.total_departures == 2
 
 
-def test_totals_are_zero_when_only_alternatives_are_found():
+def test_totals_are_zero_when_only_alternatives_are_found() -> None:
     cat = catalog_of(trip(1, [dep("a", priceEur=900)]))
     result = run(cat, max_price=500)
     assert result.alternatives
