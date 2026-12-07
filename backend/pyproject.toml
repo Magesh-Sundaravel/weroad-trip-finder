@@ -5,8 +5,12 @@ description = "Add your description here"
 readme = "README.md"
 requires-python = ">=3.12.0"
 dependencies = [
+    "anthropic>=2.17.0",
+    "fastapi>=0.165.2",
+    "httpx>=0.29.0",
     "pydantic>=2.14.4",
     "pydantic-settings>=2.16.4",
+    "uvicorn>=0.55.0",
 ]
 
 [tool.pytest.ini_options]
@@ -23,4 +27,4 @@ dev = [
 select = ["E", "F", "I"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["config", "catalog", "search"]
+known-first-party = ["agent", "api", "catalog", "config", "faq", "main", "search"]

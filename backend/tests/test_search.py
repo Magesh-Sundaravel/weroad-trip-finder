@@ -82,7 +82,8 @@ def test_started_and_zero_seat_departures_never_appear():
     )
     result = run(cat)
     assert result.hits == ()
-    assert result.total == 0
+    assert result.total_trips == 0
+    assert result.total_departures == 0
     assert result.alternatives == ()
     assert result.no_results == NoResults()  # nothing set, so nothing to remove
 
@@ -236,11 +237,41 @@ def test_default_order_is_earliest_departure_then_trip_id():
     assert [d.id for d in result.hits[2].departures] == ["a2", "a1"]
 
 
-def test_total_is_before_limit_and_hits_are_cut():
-    cat = catalog_of(*(trip(i, [dep(f"d{i}")]) for i in range(1, 6)))
+def test_totals_are_before_limit_and_hits_are_cut() -> None:
+    cat = catalog_of(
+        *(
+            trip(i, [dep(f"d{i}"), dep(f"e{i}", start="2026-11-20")])
+            for i in range(1, 6)
+        )
+    )
     result = search(SearchState(), cat, TODAY, limit=2)
-    assert result.total == 5
+    assert result.total_trips == 5
+    assert result.total_departures == 10
     assert hit_ids(result) == [1, 2]
+
+
+def test_total_departures_counts_only_departures_matching_every_filter() -> None:
+    cat = catalog_of(
+        trip(1, [dep("cheap", priceEur=500), dep("dear", priceEur=900)]),
+        trip(
+            2,
+            [
+                dep("sold", priceEur=500, salesStatus="SOLD_OUT"),
+                dep("ok", priceEur=400),
+            ],
+        ),
+    )
+    result = run(cat, max_price=600)
+    assert result.total_trips == 2
+    assert result.total_departures == 2
+
+
+def test_totals_are_zero_when_only_alternatives_are_found() -> None:
+    cat = catalog_of(trip(1, [dep("a", priceEur=900)]))
+    result = run(cat, max_price=500)
+    assert result.alternatives
+    assert result.total_trips == 0
+    assert result.total_departures == 0
 
 
 def rated(value: float | None) -> dict:
@@ -315,7 +346,7 @@ def test_real_data_rating_sort_puts_unrated_trips_last():
 def test_real_data_empty_state_returns_every_trip_with_a_bookable_departure():
     catalog = load_catalog(REAL_DATA)
     result = search(SearchState(), catalog, TODAY, limit=100)
-    assert result.total == 50
+    assert result.total_trips == 50
     assert len(result.hits) == 50
 
 
