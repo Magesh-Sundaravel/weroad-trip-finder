@@ -3,6 +3,8 @@ import json
 from datetime import UTC, datetime
 from pathlib import Path
 
+import anthropic
+import httpx2
 import pytest
 from anthropic.types import Usage
 from fastapi.testclient import TestClient
@@ -159,3 +161,40 @@ def test_each_chat_turn_appends_one_trace_line_matching_its_turn_id(
     assert [line["turn_id"] for line in lines] == ids
     assert lines[0]["user_message"] == "hi"
     assert lines[0]["totals"]["cost_usd"] > 0
+
+
+_REQUEST = httpx2.Request("POST", "https://api.anthropic.com/v1/messages")
+_LOOPING = reply(tool_use("update_search_state", {"set": {"max_price": 1500}}))
+
+
+@pytest.mark.parametrize(
+    ("script", "reason", "llm_calls"),
+    [
+        pytest.param([_LOOPING] * 5, "loop_cap", 5, id="loop_cap"),
+        pytest.param(
+            [_LOOPING, anthropic.APIConnectionError(request=_REQUEST)],
+            "api_error",
+            1,
+            id="api_error",
+        ),
+        pytest.param([reply(stop_reason="refusal")], "refusal", 1, id="refusal"),
+        pytest.param(
+            [reply(text("trunc"), stop_reason="max_tokens")],
+            "max_tokens",
+            1,
+            id="max_tokens",
+        ),
+    ],
+)
+def test_trace_records_a_degraded_turn_and_its_reason(
+    catalog, script: list, reason: str, llm_calls: int
+) -> None:
+    agent = build_agent(catalog, Settings(_env_file=None))
+
+    result = run(agent, ScriptedClient(*script))
+
+    assert (result.trace.degraded, result.trace.degraded_reason) == (True, reason)
+    # Calls that returned, refusals and truncations included, are traced and costed.
+    assert len(result.trace.llm_calls) == llm_calls
+    assert result.trace.totals.output_tokens == 20 * llm_calls
+    assert result.trace.totals.cost_usd > 0

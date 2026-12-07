@@ -1,11 +1,13 @@
 """One chat turn: the tool-calling loop and the response built by code (ADR-0008)."""
 
+import logging
 import time
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from typing import Any, Literal
 
+import anthropic
 from anthropic.types import Message
 from pydantic import BaseModel, ConfigDict
 
@@ -27,11 +29,21 @@ from config import Settings
 from search import SearchState, search
 from search.response import SearchResponse, build_response
 
+logger = logging.getLogger(__name__)
+
 # A turn is one user message plus the assistant's reply: 2 history entries.
 HISTORY_TURNS = 10
 MAX_LLM_CALLS = 5
 MAX_TOKENS = 4096
 _EPHEMERAL = {"type": "ephemeral"}
+DEGRADED_MESSAGE = "Here's what matches your current search; could you rephrase?"
+
+DegradedReason = Literal[
+    "loop_cap", "api_error", "refusal", "max_tokens", "model_context_window_exceeded"
+]
+_DEGRADED_STOP_REASONS = frozenset(
+    {"refusal", "max_tokens", "model_context_window_exceeded"}
+)
 
 
 class HistoryEntry(BaseModel):
@@ -80,14 +92,12 @@ class TurnResult:
     Attributes:
         response: The chat response.
         trace: The trace record of the turn, with the same turn id.
+        degraded_reason: Why the turn fell back to the degraded response, or None.
     """
 
     response: ChatResponse
     trace: TraceRecord
-
-
-class LoopLimitError(RuntimeError):
-    """The model kept calling tools past MAX_LLM_CALLS."""
+    degraded_reason: DegradedReason | None = None
 
 
 @dataclass(frozen=True)
@@ -158,6 +168,11 @@ async def run_turn(
     without tool calls. Code then searches the final state and builds every
     field of the response except `message` (rule 5).
 
+    Any failure (the MAX_LLM_CALLS cap, an API error after the SDK's
+    retries, or a refusal or truncation stop reason) gives the degraded
+    response: the last valid state, its search results, DEGRADED_MESSAGE and
+    `degraded=True`, with the reason on the turn result.
+
     Args:
         agent: The process-wide prompt, tools, catalog and settings.
         request: State, history and the new message.
@@ -165,10 +180,8 @@ async def run_turn(
         today: Demo today.
 
     Returns:
-        The chat response and the trace record of the turn.
-
-    Raises:
-        LoopLimitError: The model was still calling tools after MAX_LLM_CALLS.
+        The chat response, the trace record of the turn and any degraded
+        reason.
     """
     started = time.perf_counter()
     timestamp = datetime.now(UTC)
@@ -179,26 +192,36 @@ async def run_turn(
         _user_message(request.message, request.state, today)
     ]
     cost = 0.0
+    reason: DegradedReason | None = None
     for _ in range(MAX_LLM_CALLS):
         call_started = time.perf_counter()
-        msg = await client.messages.create(
-            model=agent.settings.llm_model,
-            max_tokens=MAX_TOKENS,
-            system=[
-                {
-                    "type": "text",
-                    "text": agent.system_prompt,
-                    "cache_control": _EPHEMERAL,
-                }
-            ],
-            tools=agent.tools,
-            tool_choice={"type": "auto"},
-            output_config={"effort": agent.settings.llm_effort},
-            cache_control=_EPHEMERAL,
-            messages=messages,
-        )
+        try:
+            msg = await client.messages.create(
+                model=agent.settings.llm_model,
+                max_tokens=MAX_TOKENS,
+                system=[
+                    {
+                        "type": "text",
+                        "text": agent.system_prompt,
+                        "cache_control": _EPHEMERAL,
+                    }
+                ],
+                tools=agent.tools,
+                tool_choice={"type": "auto"},
+                output_config={"effort": agent.settings.llm_effort},
+                cache_control=_EPHEMERAL,
+                messages=messages,
+            )
+        except anthropic.APIError:
+            logger.exception("LLM call failed after retries")
+            reason = "api_error"
+            break
         llm_calls.append(LLMCallTrace.from_message(msg, _ms_since(call_started)))
         cost += cost_usd(msg.usage, agent.price)
+        if msg.stop_reason in _DEGRADED_STOP_REASONS:
+            # Checked before tools run: a truncated tool call must not run.
+            reason = msg.stop_reason
+            break
         messages.append(msg.to_param())
         calls = [b for b in msg.content if b.type == "tool_use"]
         if not calls:
@@ -226,13 +249,15 @@ async def run_turn(
             )
         messages.append({"role": "user", "content": results})
     else:
-        raise LoopLimitError(f"still calling tools after {MAX_LLM_CALLS} LLM calls")
+        reason = "loop_cap"
 
+    if reason is not None:
+        logger.warning("degraded turn: %s", reason)
     found = build_response(ctx.state, search(ctx.state, agent.catalog, today))
     response = ChatResponse(
         **dict(found),
-        message=_text(msg),
-        degraded=False,
+        message=DEGRADED_MESSAGE if reason else _text(msg),
+        degraded=reason is not None,
         turn_id=uuid.uuid4().hex,
     )
     trace = TraceRecord(
@@ -250,6 +275,7 @@ async def run_turn(
         result_trip_ids=[t.id for t in response.results],
         alternative_labels=[a.label for a in response.alternatives],
         degraded=response.degraded,
+        degraded_reason=reason,
         totals=TraceTotals(
             input_tokens=sum(c.input_tokens for c in llm_calls),
             output_tokens=sum(c.output_tokens for c in llm_calls),
@@ -259,4 +285,4 @@ async def run_turn(
             latency_ms=_ms_since(started),
         ),
     )
-    return TurnResult(response=response, trace=trace)
+    return TurnResult(response=response, trace=trace, degraded_reason=reason)
