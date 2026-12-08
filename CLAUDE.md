@@ -52,7 +52,7 @@ Enforce in code (filters, validators, tests), never only in the prompt.
 
    Never show those three statuses (even if `seatsLeft > 0`) or departures starting before **Demo today**. Filter in the search layer, before anything reaches the LLM or UI.
 2. **Zero results is never a dead end.** If strict search returns nothing, relax one constraint at a time (never chained), in a fixed, documented order, by dropping it and ranking by distance to it. Return up to 2 labelled alternatives ("Keep X, change Y"); if none, say so and suggest which filter to remove. Never relax rule 1.
-3. **Start from the current search state.** Text, dates and filters from the search page are the initial state; the user never repeats them.
+3. **Start from the current search state.** Text, dates and filters from the search page are the initial state; the user never repeats them. A new query typed in the bar is interpreted by the LLM (text, destination, dates), not used as raw text (ADR-0015).
 4. **Refinements accumulate.** "Only trips with a cooking class" then "I only have 19–24 October" → both apply. Dates carry a `date_mode`: `fit` (the whole departure inside the window, default for exact days) or `start` (only the start date, for vague dates). State is explicit and structured (`SearchState`), not hidden in chat history.
 5. **Never invent trips, prices, dates or availability.** Everything shown comes from the data. The LLM interprets intent and explains; tools retrieve and filter.
 

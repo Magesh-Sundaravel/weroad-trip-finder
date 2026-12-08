@@ -98,20 +98,27 @@ def show_state(state: dict[str, Any]) -> None:
     st.session_state.continents = list(state.get("continents") or [])
 
 
-def chat(client: ApiClient, message: str) -> bool:
+def chat(client: ApiClient, message: str, state: dict[str, Any] | None = None) -> bool:
     """Send `message` to `/chat`; on success replace the state, results and history.
+
+    Args:
+        client: The backend client.
+        message: The user message.
+        state: The state to send; the stored state when omitted.
 
     Returns:
         True when the backend replied; on failure an error is shown, nothing changes.
     """
     history = st.session_state.setdefault("history", [])
     before = st.session_state.get("state", {})
-    try:
-        with st.spinner("Thinking..."):
-            reply = client.chat(before, history, message)
-    except ApiError as exc:
-        st.error(str(exc))
-        return False
+    with st.status("Understanding your search...") as status:
+        try:
+            reply = client.chat(before if state is None else state, history, message)
+        except ApiError as exc:
+            status.update(label="Search failed", state="error")
+            st.error(str(exc))
+            return False
+        status.update(label="Search complete", state="complete")
     st.session_state.history = history + [
         {"role": "user", "text": message},
         {"role": "assistant", "text": reply.message},
@@ -151,13 +158,17 @@ def main() -> None:
     message = ss.pop("pending_message", None)
     if action == "enter" and ss.mode == "assistant":
         message = (ss.get("message") or "").strip() or None
+    from_bar = action == "search" or (action == "enter" and ss.mode == "normal")
+    bar_text = (
+        (ss.get("text") or "").strip() if from_bar and ss.mode == "normal" else ""
+    )
+    stored = ss.get("state", {})
     if message:
         chat(client, message)
-    elif (
-        action == "search"
-        or (action == "enter" and ss.mode == "normal")
-        or "state" not in ss
-    ):
+    elif bar_text and bar_text != (stored.get("text") or ""):
+        # a new query goes to the LLM; it turns the words into the state
+        chat(client, bar_text, {**stored, **page_fields(), "text": None})
+    elif from_bar or "state" not in ss:
         run_search(client)
 
     state = ss.get("state", {})
