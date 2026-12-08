@@ -1,4 +1,6 @@
 import asyncio
+from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 
 import pytest
 
@@ -8,6 +10,7 @@ from config import Settings
 from evals.cases import Case, load_cases
 from evals.run import (
     TurnOutcome,
+    _read_back,
     parse_args,
     run_case,
     run_settings,
@@ -197,3 +200,52 @@ def test_summary_shows_violations_order_and_faq_scores() -> None:
     assert "trip_violations            2  target 0      MISSED" in summary
     assert "trip_order              0.00" in summary
     assert "faq_match                n/a" in summary
+
+
+def test_summary_shows_tokens_per_turn_when_read_back() -> None:
+    outcomes = {"a": [_outcome(), _outcome()]}
+
+    summary, _ = summarize("run", outcomes, ["a"], [1.0, 2.0], 0.002, 5000)
+    unread, _ = summarize("run", outcomes, ["a"], [1.0, 2.0], 0.002)
+
+    assert "tokens per turn       2500" in summary
+    assert "tokens per turn       n/a (not read back from Langfuse)" in unread
+
+
+def test_read_back_sums_only_the_disjoint_usage_keys() -> None:
+    start = datetime(2026, 12, 8, tzinfo=UTC)
+    span = SimpleNamespace(
+        name="chat-turn",
+        type="SPAN",
+        level="DEFAULT",
+        start_time=start,
+        end_time=start + timedelta(seconds=2),
+        usage_details=None,
+        total_cost=None,
+    )
+    generation = SimpleNamespace(
+        name="llm",
+        type="GENERATION",
+        level="DEFAULT",
+        start_time=start,
+        end_time=start,
+        usage_details={
+            "input": 200,
+            "output": 30,
+            "cache_read_input_tokens": 3_500,
+            "cache_creation_input_tokens": 100,
+            "total": 3_830,
+            "input_cache_read": 3_500,
+            "input_usage": 200,
+        },
+        total_cost=0.01,
+    )
+
+    class FakeLangfuse:
+        def iter_observation_pages(self, **_: object) -> list[SimpleNamespace]:
+            return [SimpleNamespace(data=[span, generation])]
+
+    result = _read_back(FakeLangfuse(), ["t"], 1, 1, start)  # type: ignore[arg-type]
+
+    assert result is not None
+    assert result[2] == 3_830

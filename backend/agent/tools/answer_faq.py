@@ -40,10 +40,16 @@ def build(catalog: Catalog) -> Tool:
         )
 
     class AnswerFaqArgs(BaseModel):
-        """Find WeRoad's FAQs for a practical question (visas, payments,
-        cancellations, currency, rooms...). Give the destination when the
-        question is about one. Returns up to 3 FAQs (title, body, url), or
-        'no coverage'. Doesn't change the search.
+        """Find WeRoad's FAQs for a practical question. Returns up to 3 FAQs
+        (title, body, url), or 'no coverage'.
+
+        Use when: the user asks a practical question (visas, payments,
+        cancellations, currency, rooms, flights). Give the destination when the
+        question is about one.
+        Don't use when: the user wants to change the search (use
+        update_search_state) or asks about one trip's itinerary (use
+        get_trip_details). If it returns no coverage, say the FAQs don't cover
+        it; never answer from general knowledge. It doesn't change the search.
         """
 
         model_config = ConfigDict(extra="forbid")

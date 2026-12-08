@@ -48,6 +48,10 @@ _Avoid_: initial state, page filters
 A change to the **SearchState** that the LLM proposes for one user message: values to set, add, remove or clear. Code applies it only if the resulting state is valid; otherwise the state is unchanged.
 _Avoid_: diff, update, delta
 
+**Price from**:
+The lowest price among a trip's bookable **Departures** that match the search. It is a floor, not the price of any one date.
+_Avoid_: starting price, base price (`basePriceEur` is a different source field)
+
 **Region alias**:
 A region users name that isn't a continent in the data ("Latin America"), mapped by hand to a list of destinations (ADR-0005). The LLM sets those destinations, not a continent.
 _Avoid_: region, sub-continent

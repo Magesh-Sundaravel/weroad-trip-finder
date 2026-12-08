@@ -1,6 +1,6 @@
 {
   "name": "update_search_state",
-  "description": "Change the user's search with a Patch, then search. Use it whenever the user's message changes what they are looking for. Returns the new state and a summary of the matching trips, or an error naming the problem and the valid options (the state is then unchanged; fix the Patch and retry).",
+  "description": "Change the user's search with a Patch, then search. Use when: the user's message changes what they are looking for. Put ALL the changes from the message in ONE Patch; the search runs automatically after a valid Patch and its results come back in the tool result. An empty Patch {} searches the current state again (\"what have you got?\"). Don't use when: the user asks a practical question (use answer_faq) or about one trip's details (use get_trip_details). Returns the new state and a summary of the matching trips, or an error naming the problem and the fix (the state is then unchanged; fix the Patch and retry).",
   "strict": false,
   "input_schema": {
     "additionalProperties": false,

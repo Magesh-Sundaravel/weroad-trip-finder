@@ -15,11 +15,18 @@ from agent.tools import (
 from agent.tools.base import Tool
 from catalog import Catalog
 
+CLEAR_ONLY_FROM_PROMPT = 4  # ADR-0014
 
-def build_tools(catalog: Catalog) -> dict[str, Tool]:
-    """Build the tools once for `catalog`, by name, in the order sent to the model."""
+
+def build_tools(catalog: Catalog, prompt_version: str = "v3") -> dict[str, Tool]:
+    """Build the tools once for `catalog`, by name, in the order sent to the model.
+
+    `prompt_version` gates behaviour that only the newer prompt knows about:
+    from v4, `update_search_state` rejects null in `set` (ADR-0014).
+    """
+    clear_only = int(prompt_version.removeprefix("v")) >= CLEAR_ONLY_FROM_PROMPT
     tools = (
-        update_search_state.build(catalog),
+        update_search_state.build(catalog, clear_only),
         get_trip_details.build(catalog),
         answer_faq.build(catalog),
     )

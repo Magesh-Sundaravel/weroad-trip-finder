@@ -125,7 +125,7 @@ class Agent:
 
 def build_agent(catalog: Catalog, settings: Settings) -> Agent:
     """Render the prompt and tool definitions once, for the process."""
-    handlers = build_tools(catalog)
+    handlers = build_tools(catalog, settings.prompt_version)
     return Agent(
         catalog=catalog,
         settings=settings,

@@ -6,6 +6,7 @@ strict-schema limits. The schema still lists the enums; code re-validates.
 
 from collections.abc import Iterable
 from datetime import date
+from functools import partial
 from typing import Any, Literal
 
 from pydantic import (
@@ -26,14 +27,31 @@ from catalog import Catalog, PhysicalRating
 from search import DateMode, SearchState, Sort, search
 
 REJECTED = "Patch rejected; the state is unchanged. "
+SET_CLEAR_ONLY = (
+    "Fields to replace with a value. A list replaces the whole list. "
+    "Never null or []: to unset a field use clear."
+)
+SET_NULL_UNSETS = (
+    "Fields to replace. A list replaces the whole list; null or [] unsets the field."
+)
+CLEAR_ONLY = "The only way to unset a field: names of fields to reset."
+CLEAR_ALSO = "Fields to reset to unset."
 
 
 def _literal(values: Iterable[Any]) -> Any:
     return Literal[tuple(values)]  # type: ignore[valid-type]
 
 
-def _build_args_model(catalog: Catalog) -> type[BaseModel]:
-    """Build the Patch args model, with enums from the catalog."""
+def _build_args_model(catalog: Catalog, clear_only: bool) -> type[BaseModel]:
+    """Build the Patch args model, with enums from the catalog.
+
+    `clear_only` (prompt v4+) drops null from the `set` schema: `clear` is
+    the only way to unset a field. Otherwise null in `set` unsets it.
+    """
+
+    def optional(type_: Any) -> Any:
+        return type_ | SkipJsonSchema[None] if clear_only else type_ | None
+
     destination_list = list[_literal(vocab.destinations(catalog))]
     continent_list = list[_literal(vocab.continents(catalog))]
     travel_type_list = list[_literal(vocab.travel_types(catalog))]
@@ -48,24 +66,24 @@ def _build_args_model(catalog: Catalog) -> type[BaseModel]:
     class SetFields(BaseModel):
         model_config = ConfigDict(extra="forbid")
 
-        text: str | None = None
+        text: optional(str) = None
         text_synonyms: list[str] | SkipJsonSchema[None] = None
         destinations: destination_list | SkipJsonSchema[None] = None
         continents: continent_list | SkipJsonSchema[None] = None
         travel_types: travel_type_list | SkipJsonSchema[None] = None
-        date_from: date | None = None
-        date_to: date | None = None
+        date_from: optional(date) = None
+        date_to: optional(date) = None
         date_mode: _literal(m.value for m in DateMode) = DateMode.FIT.value
-        min_days: int | None = None
-        max_days: int | None = None
-        min_price: int | None = None
-        max_price: int | None = None
-        travelers: int | None = None
-        age: StrictInt | None = None
-        max_physical: _literal(r.value for r in PhysicalRating) | None = None
-        confirmed_only: bool | None = None
-        private_room: bool | None = None
-        sort: _literal(s.value for s in Sort) | None = None
+        min_days: optional(int) = None
+        max_days: optional(int) = None
+        min_price: optional(int) = None
+        max_price: optional(int) = None
+        travelers: optional(int) = None
+        age: optional(StrictInt) = None
+        max_physical: optional(_literal(r.value for r in PhysicalRating)) = None
+        confirmed_only: optional(bool) = None
+        private_room: optional(bool) = None
+        sort: optional(_literal(s.value for s in Sort)) = None
         moods: moods_model = Field(
             default_factory=moods_model,
             description="Mood → Mood level. Replaces all moods, so include "
@@ -81,18 +99,23 @@ def _build_args_model(catalog: Catalog) -> type[BaseModel]:
         travel_types: travel_type_list = Field(default_factory=list)
 
     class UpdateSearchStateArgs(BaseModel):
-        """Change the user's search with a Patch, then search. Use it whenever the
-        user's message changes what they are looking for. Returns the new state
+        """Change the user's search with a Patch, then search.
+
+        Use when: the user's message changes what they are looking for. Put ALL
+        the changes from the message in ONE Patch; the search runs automatically
+        after a valid Patch and its results come back in the tool result. An
+        empty Patch {} searches the current state again ("what have you got?").
+        Don't use when: the user asks a practical question (use answer_faq) or
+        about one trip's details (use get_trip_details). Returns the new state
         and a summary of the matching trips, or an error naming the problem and
-        the valid options (the state is then unchanged; fix the Patch and retry).
+        the fix (the state is then unchanged; fix the Patch and retry).
         """
 
         model_config = ConfigDict(extra="forbid")
 
         set: SetFields = Field(
             default_factory=SetFields,
-            description="Fields to replace. A list replaces the whole "
-            "list; null or [] unsets the field.",
+            description=SET_CLEAR_ONLY if clear_only else SET_NULL_UNSETS,
         )
         add: ListFields = Field(
             default_factory=ListFields, description="Values to add to list fields."
@@ -102,7 +125,8 @@ def _build_args_model(catalog: Catalog) -> type[BaseModel]:
             description="Values to remove from list fields; each must be set.",
         )
         clear: list[_literal(sorted(SetFields.model_fields))] = Field(
-            default_factory=list, description="Fields to reset to unset."
+            default_factory=list,
+            description=CLEAR_ONLY if clear_only else CLEAR_ALSO,
         )
 
     return UpdateSearchStateArgs
@@ -117,7 +141,9 @@ class StateUpdated(BaseModel):
 
 def _describe_errors(exc: ValidationError) -> str:
     return "; ".join(
-        f"{'.'.join(str(p) for p in e['loc']) or 'state'}: {e['msg']}"
+        f"{'.'.join(str(p) for p in e['loc'])}: {e['msg']}"
+        if e["loc"]
+        else e["msg"].removeprefix("Value error, ")
         for e in exc.errors()
     )
 
@@ -132,7 +158,11 @@ def _check_still_list(op: str, field: str, value: Any) -> None:
 
 
 def apply_patch(
-    state: SearchState, patch: Any, catalog: Catalog, today: date
+    state: SearchState,
+    patch: Any,
+    catalog: Catalog,
+    today: date,
+    clear_only: bool = False,
 ) -> SearchState:
     """Merge a validated Patch into `state` and re-validate the whole result.
 
@@ -141,6 +171,8 @@ def apply_patch(
         patch: The validated args of the tool call.
         catalog: The catalog whose values are valid.
         today: Demo today; a date window may not end before it.
+        clear_only: Reject null, [] and {} in `set` (prompt v4+); otherwise
+            they unset the field.
 
     Returns:
         The new state.
@@ -149,8 +181,17 @@ def apply_patch(
         ValueError: The merged state is invalid; the message names the
             problem and, where it applies, the valid options.
     """
-    # Only the fields the model sent: an explicit null means unset.
+    # Only the fields the model sent.
     set_values = patch.set.model_dump(mode="json", exclude_unset=True)
+    empty = [f for f, v in set_values.items() if v is None or v in ([], {})]
+    if clear_only and empty:
+        raise ValueError(
+            "; ".join(
+                f"set.{f} is {'null' if set_values[f] is None else 'empty'}; "
+                f'to unset it use clear: {{"clear": ["{f}"]}}'
+                for f in empty
+            )
+        )
     add_values = patch.add.model_dump(mode="json", exclude_unset=True)
     remove_values = patch.remove.model_dump(mode="json", exclude_unset=True)
 
@@ -161,10 +202,12 @@ def apply_patch(
             for mood, level in set_values["moods"].items()
         }
     for field, items in add_values.items():
-        _check_still_list("add", field, merged[field])
+        if not clear_only:
+            _check_still_list("add", field, merged[field])
         merged[field] = merged[field] + [v for v in items if v not in merged[field]]
     for field, items in remove_values.items():
-        _check_still_list("remove", field, merged[field])
+        if not clear_only:
+            _check_still_list("remove", field, merged[field])
         missing = [str(v) for v in items if v not in merged[field]]
         if missing:
             raise ValueError(
@@ -195,22 +238,24 @@ def apply_patch(
     return new
 
 
-def run(ctx: TurnContext, patch: Any) -> ToolOutcome:
+def run(ctx: TurnContext, patch: Any, clear_only: bool = False) -> ToolOutcome:
     """Apply the Patch; on success search the new state, else keep the state."""
     try:
-        ctx.state = apply_patch(ctx.state, patch, ctx.catalog, ctx.today)
+        ctx.state = apply_patch(
+            ctx.state, patch, ctx.catalog, ctx.today, clear_only=clear_only
+        )
     except ValueError as exc:
         return ToolOutcome(f"{REJECTED}{exc}", is_error=True)
     result = summarize(search(ctx.state, ctx.catalog, ctx.today))
     return ToolOutcome(StateUpdated(state=ctx.state, results=result).model_dump_json())
 
 
-def build(catalog: Catalog) -> Tool:
-    """Build the tool; non-strict (ADR-0009)."""
+def build(catalog: Catalog, clear_only: bool = False) -> Tool:
+    """Build the tool; non-strict (ADR-0009). `clear_only`: see ADR-0014."""
     return Tool(
         name="update_search_state",
-        args_model=_build_args_model(catalog),
-        handler=run,
+        args_model=_build_args_model(catalog, clear_only),
+        handler=partial(run, clear_only=clear_only),
         strict=False,
         invalid_prefix=REJECTED,
     )

@@ -33,6 +33,9 @@ PYTHONPATH=backend uv run --project backend python -m evals.run [--model M] [--e
 # Regenerate evals/cases.json: expected ids/alternatives are computed with search(), never typed (--dry only logs)
 PYTHONPATH=backend uv run --project backend python -m evals.generate [--dry]
 
+# Token count of each tool's fixed result (one-off; needs ANTHROPIC_API_KEY; from repo root)
+PYTHONPATH=backend uv run --project backend python -m evals.tool_tokens
+
 # Langfuse model prices (once per Langfuse project, idempotent; needs LANGFUSE_* keys; from repo root)
 PYTHONPATH=backend uv run --project backend python -m observability.prices
 ```
