@@ -26,11 +26,14 @@ class ToolRegistry:
 
     Attributes:
         tools: The tools, in the order sent to the model.
-        params: The tool definitions for the API request.
     """
 
     tools: tuple[Tool, ...]
-    params: list[dict[str, Any]]
+
+    @property
+    def params(self) -> list[dict[str, Any]]:
+        """The tool definitions for the API request."""
+        return [t.param for t in self.tools]
 
     def run(self, ctx: TurnContext, name: str, args: dict[str, Any]) -> ToolOutcome:
         """Validate and run the named tool.
@@ -44,20 +47,22 @@ class ToolRegistry:
         try:
             parsed = tool.args_model.model_validate(args)
         except ValidationError as exc:
-            schema = next(p for p in self.params if p["name"] == name)["input_schema"]
-            message = tool.invalid_prefix + describe_errors(exc, schema)
+            message = tool.invalid_prefix + describe_errors(
+                exc, tool.param["input_schema"]
+            )
             return ToolOutcome(message, is_error=True)
         return tool.handler(ctx, parsed)
 
 
 def build_registry(catalog: Catalog) -> ToolRegistry:
     """Build the registry once for `catalog`."""
-    tools = (
-        update_search_state.build(catalog),
-        get_trip_details.build(catalog),
-        answer_faq.build(catalog),
+    return ToolRegistry(
+        tools=(
+            update_search_state.build(catalog),
+            get_trip_details.build(catalog),
+            answer_faq.build(catalog),
+        )
     )
-    return ToolRegistry(tools=tools, params=[t.param() for t in tools])
 
 
 __all__ = ["Tool", "ToolRegistry", "build_registry"]

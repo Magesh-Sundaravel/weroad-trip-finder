@@ -6,11 +6,11 @@ Read-only: it never changes the state, so the turn's results are unaffected.
 from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field
+from pydantic.json_schema import SkipJsonSchema
 
 from agent import vocab
 from agent.context import ToolOutcome, TurnContext
 from agent.tools.base import Tool
-from agent.tools.schema import NULL_OK
 from catalog import Catalog
 from faq import FaqAnswer, lookup
 
@@ -50,7 +50,7 @@ def build(catalog: Catalog) -> Tool:
 
         question: str = Field(description="The user's question, in English.")
         destination: Annotated[
-            destination_enum, BeforeValidator(_canonical_case), NULL_OK
+            destination_enum | SkipJsonSchema[None], BeforeValidator(_canonical_case)
         ] = Field(
             default=None,
             description="The destination the question is about, if any.",

@@ -1,5 +1,6 @@
 from collections.abc import Callable
 from dataclasses import dataclass
+from functools import cached_property
 from typing import Any
 
 from pydantic import BaseModel
@@ -29,8 +30,9 @@ class Tool:
     strict: bool
     invalid_prefix: str = ""
 
+    @cached_property
     def param(self) -> dict[str, Any]:
-        """Return the tool definition sent in the API request."""
+        """The tool definition sent in the API request, built once."""
         description, schema = wire_schema(self.args_model)
         return {
             "name": self.name,

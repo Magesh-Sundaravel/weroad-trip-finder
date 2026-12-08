@@ -112,15 +112,19 @@ class Agent:
         catalog: The catalog to validate and search against.
         settings: Model, effort and prompt version.
         system_prompt: The rendered, byte-stable system prompt.
-        tools: The tool definitions sent with every request.
-        registry: The tools that validate and run the model's calls.
+        registry: The tools: their definitions sent with every request, and
+            the validation and running of the model's calls.
     """
 
     catalog: Catalog
     settings: Settings
     system_prompt: str
-    tools: list[dict[str, Any]]
     registry: ToolRegistry
+
+    @property
+    def tools(self) -> list[dict[str, Any]]:
+        """The tool definitions sent with every request."""
+        return self.registry.params
 
 
 def build_agent(catalog: Catalog, settings: Settings) -> Agent:
@@ -130,7 +134,6 @@ def build_agent(catalog: Catalog, settings: Settings) -> Agent:
         catalog=catalog,
         settings=settings,
         system_prompt=render_system_prompt(catalog, settings.prompt_version),
-        tools=registry.params,
         registry=registry,
     )
 

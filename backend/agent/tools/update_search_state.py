@@ -6,7 +6,7 @@ strict-schema limits. The schema still lists the enums; code re-validates.
 
 from collections.abc import Iterable
 from datetime import date
-from typing import Annotated, Any, Literal
+from typing import Any, Literal
 
 from pydantic import (
     BaseModel,
@@ -16,12 +16,12 @@ from pydantic import (
     ValidationError,
     create_model,
 )
+from pydantic.json_schema import SkipJsonSchema
 
 from agent import vocab
 from agent.context import ToolOutcome, TurnContext
 from agent.summary import ResultsSummary, summarize
 from agent.tools.base import Tool
-from agent.tools.schema import NULL_OK
 from catalog import Catalog, PhysicalRating
 from search import DateMode, SearchState, Sort, search
 
@@ -32,7 +32,7 @@ def _literal(values: Iterable[Any]) -> Any:
     return Literal[tuple(values)]  # type: ignore[valid-type]
 
 
-def _models(catalog: Catalog) -> type[BaseModel]:
+def _build_args_model(catalog: Catalog) -> type[BaseModel]:
     """Build the Patch args model, with enums from the catalog."""
     destination_list = list[_literal(vocab.destinations(catalog))]
     continent_list = list[_literal(vocab.continents(catalog))]
@@ -49,13 +49,13 @@ def _models(catalog: Catalog) -> type[BaseModel]:
         model_config = ConfigDict(extra="forbid")
 
         text: str | None = None
-        text_synonyms: Annotated[list[str], NULL_OK] = None
-        destinations: Annotated[destination_list, NULL_OK] = None
-        continents: Annotated[continent_list, NULL_OK] = None
-        travel_types: Annotated[travel_type_list, NULL_OK] = None
+        text_synonyms: list[str] | SkipJsonSchema[None] = None
+        destinations: destination_list | SkipJsonSchema[None] = None
+        continents: continent_list | SkipJsonSchema[None] = None
+        travel_types: travel_type_list | SkipJsonSchema[None] = None
         date_from: date | None = None
         date_to: date | None = None
-        date_mode: _literal(m.value for m in DateMode) = None
+        date_mode: _literal(m.value for m in DateMode) = DateMode.FIT.value
         min_days: int | None = None
         max_days: int | None = None
         min_price: int | None = None
@@ -67,7 +67,7 @@ def _models(catalog: Catalog) -> type[BaseModel]:
         private_room: bool | None = None
         sort: _literal(s.value for s in Sort) | None = None
         moods: moods_model = Field(
-            default=None,
+            default_factory=moods_model,
             description="Mood → Mood level. Replaces all moods, so include "
             "the ones to keep.",
         )
@@ -75,16 +75,10 @@ def _models(catalog: Catalog) -> type[BaseModel]:
     class ListFields(BaseModel):
         model_config = ConfigDict(extra="forbid")
 
-        continents: continent_list = None
-        destinations: destination_list = None
-        text_synonyms: list[str] = None
-        travel_types: travel_type_list = None
-
-    class AddFields(ListFields):
-        pass
-
-    class RemoveFields(ListFields):
-        pass
+        continents: continent_list = Field(default_factory=list)
+        destinations: destination_list = Field(default_factory=list)
+        text_synonyms: list[str] = Field(default_factory=list)
+        travel_types: travel_type_list = Field(default_factory=list)
 
     class UpdateSearchStateArgs(BaseModel):
         """Change the user's search with a Patch, then search. Use it whenever the
@@ -100,11 +94,11 @@ def _models(catalog: Catalog) -> type[BaseModel]:
             description="Fields to replace. A list replaces the whole "
             "list; null or [] unsets the field.",
         )
-        add: AddFields = Field(
-            default_factory=AddFields, description="Values to add to list fields."
+        add: ListFields = Field(
+            default_factory=ListFields, description="Values to add to list fields."
         )
-        remove: RemoveFields = Field(
-            default_factory=RemoveFields,
+        remove: ListFields = Field(
+            default_factory=ListFields,
             description="Values to remove from list fields; each must be set.",
         )
         clear: list[_literal(sorted(SetFields.model_fields))] = Field(
@@ -215,7 +209,7 @@ def build(catalog: Catalog) -> Tool:
     """Build the tool; non-strict (ADR-0009)."""
     return Tool(
         name="update_search_state",
-        args_model=_models(catalog),
+        args_model=_build_args_model(catalog),
         handler=run,
         strict=False,
         invalid_prefix=REJECTED,
