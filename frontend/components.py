@@ -110,19 +110,23 @@ def trips_tab(trips: list[TripOut], total: int) -> None:
                 st.markdown(" | ".join(facts))
                 if trip.departures:
                     st.markdown(f"From €{min(d.price_eur for d in trip.departures)}")
-                st.markdown(f"{len(trip.departures)} departure dates")
+                st.markdown(f"{len(trip.departures)} departures")
     st.markdown(f"showing {len(trips)} of {total} trips")
 
 
-def dates_tab(trips: list[TripOut]) -> None:
-    """Render every returned departure by start date, under month headings."""
+def departures_tab(trips: list[TripOut], sort: str | None) -> None:
+    """Render every returned departure: by price for `price`, else by start date under month headings."""
+    by_price = sort == "price"
     pairs = sorted(
-        ((d, t) for t in trips for d in t.departures), key=lambda p: p[0].start_date
+        ((d, t) for t in trips for d in t.departures),
+        key=lambda p: (
+            (p[0].price_eur, p[0].start_date) if by_price else p[0].start_date
+        ),
     )
-    st.markdown(f"**{len(pairs)} departure dates found**")
+    st.markdown(f"**{len(pairs)} departures found**")
     month = None
     for d, trip in pairs:
-        if (d.start_date.year, d.start_date.month) != month:
+        if not by_price and (d.start_date.year, d.start_date.month) != month:
             month = (d.start_date.year, d.start_date.month)
             st.markdown(f"### {d.start_date:%B %Y}")
         with st.container(border=True):
@@ -160,8 +164,8 @@ def results(
             st.markdown(f"Try removing: {removable}")
         return
     shown = response.results[:10]
-    trips, dates = st.tabs(["Trips", "Dates"])
+    trips, departures = st.tabs(["Trips", "Departures"])
     with trips:
         trips_tab(shown, response.total_trips)
-    with dates:
-        dates_tab(shown)
+    with departures:
+        departures_tab(shown, response.state.get("sort"))

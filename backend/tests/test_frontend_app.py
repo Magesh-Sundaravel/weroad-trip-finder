@@ -349,8 +349,8 @@ def test_a_failed_search_shows_an_error_and_keeps_state_and_results(
     assert "Japan Classic" in shown(app)
 
 
-def test_results_are_two_tabs_trips_and_dates(app: AppTest) -> None:
-    assert [t.label for t in app.tabs] == ["Trips", "Dates"]
+def test_results_are_two_tabs_trips_and_departures(app: AppTest) -> None:
+    assert [t.label for t in app.tabs] == ["Trips", "Departures"]
 
 
 def test_trips_tab_card_shows_facts_and_a_departure_count_not_the_departures(
@@ -364,7 +364,7 @@ def test_trips_tab_card_shows_facts_and_a_departure_count_not_the_departures(
     assert "9 days" in text
     assert "4.8" in text
     assert "From €1650" in text
-    assert "2 departure dates" in text
+    assert "2 departures" in text
     assert "2026-11-03" not in text
 
 
@@ -379,7 +379,7 @@ def test_trips_are_three_per_row(app: AppTest, stub: StubClient) -> None:
     assert "Trip 3" in " ".join(m.value for m in app.tabs[0].markdown)
 
 
-def test_dates_tab_lists_departures_by_start_date_under_month_headings(
+def test_departures_tab_lists_departures_by_start_date_under_month_headings(
     app: AppTest, stub: StubClient
 ) -> None:
     stub.results = [
@@ -395,7 +395,7 @@ def test_dates_tab_lists_departures_by_start_date_under_month_headings(
 
     tab = app.tabs[1]
     text = " ".join(m.value for m in tab.markdown)
-    assert "3 departure dates found" in text
+    assert "3 departures found" in text
     order = [
         text.index(x)
         for x in (
@@ -412,6 +412,40 @@ def test_dates_tab_lists_departures_by_start_date_under_month_headings(
     assert "€1650" in text
     assert text.count("only 3 seats left") == 1
     assert "only 8 seats left" not in text
+
+
+def test_departures_tab_follows_a_price_sort_with_no_month_headings(
+    app: AppTest, stub: StubClient
+) -> None:
+    stub.results = [
+        trip("Dear Trip", [dep(date(2026, 11, 3), date(2026, 11, 11), 1900)]),
+        trip("Cheap Trip", [dep(date(2026, 12, 25), date(2026, 12, 30), 900)]),
+        trip("Mid Trip", [dep(date(2026, 12, 1), date(2026, 12, 9), 1650)]),
+    ]
+    stub.reply_state = {"text": "x", "sort": "price", "date_mode": "fit"}
+    send(app, "cheapest")
+
+    text = " ".join(m.value for m in app.tabs[1].markdown)
+    order = [text.index(x) for x in ("Cheap Trip", "Mid Trip", "Dear Trip")]
+    assert order == sorted(order)
+    assert "###" not in text
+    assert "2026-12-25 → 2026-12-30 (6 days)" in text
+
+
+def test_departures_tab_keeps_date_order_for_other_sorts(
+    app: AppTest, stub: StubClient
+) -> None:
+    stub.results = [
+        trip("Late Trip", [dep(date(2026, 12, 25), date(2026, 12, 30), 900)]),
+        trip("Early Trip", [dep(date(2026, 11, 3), date(2026, 11, 11), 1900)]),
+    ]
+    stub.reply_state = {"text": "x", "sort": "rating", "date_mode": "fit"}
+    send(app, "best rated")
+
+    text = " ".join(m.value for m in app.tabs[1].markdown)
+    assert (
+        text.index("November 2026") < text.index("Early Trip") < text.index("Late Trip")
+    )
 
 
 def test_at_most_ten_trips_are_shown_with_the_total(
@@ -575,7 +609,7 @@ def test_cooking_class_then_dates_leaves_both_applied(
     assert app.date_input(key="dates").value == (date(2026, 10, 19), date(2026, 10, 24))
 
 
-def test_history_sits_in_an_expander_open_in_assistant_mode_only(
+def test_history_sits_in_an_expander_open_in_assistant_mode_and_gone_after_back(
     app: AppTest, stub: StubClient
 ) -> None:
     assert not app.expander
@@ -588,23 +622,30 @@ def test_history_sits_in_an_expander_open_in_assistant_mode_only(
 
     app.button(key="back").click().run()
 
-    assert app.expander[0].proto.expanded is False
+    assert not app.expander
 
 
-def test_history_survives_search_and_mode_switches(
+def test_history_survives_search_but_back_clears_it_with_badges_and_degraded(
     app: AppTest, stub: StubClient
 ) -> None:
     stub.reply_state = {"text": "beach", "date_mode": "fit"}
     send(app, "beach please")
     app.button(key="search").click().run()
+    assert app.expander[0].label == "Conversation (2 messages)"
+    app.session_state["degraded"] = True
+
     app.button(key="back").click().run()
-    app.text_input(key="text").set_value("other").run()
+
+    assert not app.expander
+    assert not badges(app)
+    assert app.session_state["degraded"] is False
+    assert app.text_input(key="text").value == "beach"
     refine(app)
-    stub.reply_state = {"text": "other", "date_mode": "fit"}
+    stub.reply_state = {"text": "beach", "date_mode": "fit"}
     app.text_input(key="message").set_value("and?").run()
 
-    assert app.expander[0].label == "Conversation (4 messages)"
-    assert len(stub.chat_calls[1][1]) == 2
+    assert app.expander[0].label == "Conversation (2 messages)"
+    assert stub.chat_calls[1][1] == []
 
 
 def test_search_in_assistant_mode_is_deterministic_and_keeps_the_mode(

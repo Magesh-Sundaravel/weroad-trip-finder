@@ -67,8 +67,11 @@ def refine() -> None:
 
 
 def back() -> None:
-    """Turn the bar back into the search box, showing the stored search text."""
+    """Turn the bar back into the search box, showing the stored search text; clear the conversation."""
     st.session_state.mode = "normal"
+    st.session_state.history = []
+    st.session_state.badges = []
+    st.session_state.degraded = False
     st.session_state.text = st.session_state.get("state", {}).get("text") or ""
 
 
