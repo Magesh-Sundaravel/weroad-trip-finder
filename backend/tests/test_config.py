@@ -57,3 +57,12 @@ def test_langfuse_secret_is_never_printed(monkeypatch: pytest.MonkeyPatch) -> No
     settings = get_settings()
     assert "sk-lf-test" not in repr(settings)
     assert "sk-lf-test" not in str(settings)
+
+
+def test_api_url_defaults_to_local_backend() -> None:
+    assert get_settings().api_url == "http://localhost:8000"
+
+
+def test_api_url_env_override(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("API_URL", "http://backend:9000")
+    assert get_settings().api_url == "http://backend:9000"
