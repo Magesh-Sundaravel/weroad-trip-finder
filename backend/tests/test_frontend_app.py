@@ -48,6 +48,18 @@ def trip(
     )
 
 
+def dep(
+    start: date, end: date, price: int, status: str = "CONFIRMED", seats: int = 8
+) -> DepartureOut:
+    return DepartureOut(
+        start_date=start,
+        end_date=end,
+        price_eur=price,
+        sales_status=status,
+        seats_left=seats,
+    )
+
+
 class StubClient:
     """Stands in for the backend client; records every state it is asked to search."""
 
@@ -337,13 +349,67 @@ def test_a_failed_search_shows_an_error_and_keeps_state_and_results(
     assert "Japan Classic" in shown(app)
 
 
-def test_card_shows_facts_nested_departures_and_the_hurry_label(app: AppTest) -> None:
-    text = shown(app)
+def test_results_are_two_tabs_trips_and_dates(app: AppTest) -> None:
+    assert [t.label for t in app.tabs] == ["Trips", "Dates"]
 
+
+def test_trips_tab_card_shows_facts_and_a_departure_count_not_the_departures(
+    app: AppTest,
+) -> None:
+    trips_tab = app.tabs[0]
+    text = " ".join(m.value for m in trips_tab.markdown)
+
+    assert "12 trips found" in text
+    assert "Japan Classic" in text
     assert "9 days" in text
     assert "4.8" in text
-    assert "from €1650" in text
-    assert "2026-11-03 to 2026-11-11 - €1900 - 8 seats left" in text
+    assert "From €1650" in text
+    assert "2 departure dates" in text
+    assert "2026-11-03" not in text
+
+
+def test_trips_are_three_per_row(app: AppTest, stub: StubClient) -> None:
+    stub.results = [trip(f"Trip {i}") for i in range(4)]
+
+    app.text_input(key="text").set_value("x").run()
+
+    assert (
+        sorted(len(c.children) for c in app.columns if len(c.children) == 1) == [1] * 6
+    )
+    assert "Trip 3" in " ".join(m.value for m in app.tabs[0].markdown)
+
+
+def test_dates_tab_lists_departures_by_start_date_under_month_headings(
+    app: AppTest, stub: StubClient
+) -> None:
+    stub.results = [
+        trip("Late Trip", [dep(date(2026, 12, 25), date(2026, 12, 30), 900)]),
+        trip("Early Trip", [dep(date(2026, 11, 3), date(2026, 11, 11), 1900)]),
+        trip(
+            "Mid Trip",
+            [dep(date(2026, 12, 1), date(2026, 12, 9), 1650, "ALMOST_FULL", 3)],
+        ),
+    ]
+
+    app.text_input(key="text").set_value("x").run()
+
+    tab = app.tabs[1]
+    text = " ".join(m.value for m in tab.markdown)
+    assert "3 departure dates found" in text
+    order = [
+        text.index(x)
+        for x in (
+            "November 2026",
+            "Early Trip",
+            "December 2026",
+            "Mid Trip",
+            "Late Trip",
+        )
+    ]
+    assert order == sorted(order)
+    assert "25 DEC" in text
+    assert "2026-12-25 → 2026-12-30 (6 days)" in text
+    assert "€1650" in text
     assert text.count("only 3 seats left") == 1
     assert "only 8 seats left" not in text
 
@@ -357,6 +423,7 @@ def test_at_most_ten_trips_are_shown_with_the_total(
     app.text_input(key="text").set_value("x").run()
 
     assert "showing 10 of 25 trips" in shown(app)
+    assert "25 trips found" in shown(app)
 
 
 def test_zero_results_say_so_and_offer_refine_with_ai(

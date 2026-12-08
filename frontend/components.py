@@ -68,13 +68,15 @@ def chat_history(
             st.markdown(" ".join(f":blue-badge[{b}]" for b in badges))
 
 
+def seats_label(departure: DepartureOut) -> str:
+    """Return the seats text, with the hurry label on ALMOST_FULL."""
+    prefix = "only " if departure.sales_status == "ALMOST_FULL" else ""
+    return f"{prefix}{departure.seats_left} seats left"
+
+
 def departure_line(departure: DepartureOut) -> str:
     """Return one departure as a line: dates, price, seats."""
-    seats = (
-        f"only {departure.seats_left} seats left"
-        if departure.sales_status == "ALMOST_FULL"
-        else f"{departure.seats_left} seats left"
-    )
+    seats = seats_label(departure)
     return (
         f"{departure.start_date.isoformat()} to {departure.end_date.isoformat()}"
         f" - €{departure.price_eur} - {seats}"
@@ -93,6 +95,45 @@ def trip_card(trip: TripOut) -> None:
         st.markdown(" | ".join(facts))
         for departure in trip.departures:
             st.markdown(f"- {departure_line(departure)}")
+
+
+def trips_tab(trips: list[TripOut], total: int) -> None:
+    """Render a grid of trip cards, three per row, with the departure count."""
+    st.markdown(f"**{total} trips found**")
+    for i in range(0, len(trips), 3):
+        for col, trip in zip(st.columns(3), trips[i : i + 3]):
+            with col, st.container(border=True):
+                st.markdown(f"**{trip.title}**")
+                facts = [f"{trip.number_of_days} days"]
+                if trip.rating is not None:
+                    facts.append(f"rating {trip.rating.value} ({trip.rating.count})")
+                st.markdown(" | ".join(facts))
+                if trip.departures:
+                    st.markdown(f"From €{min(d.price_eur for d in trip.departures)}")
+                st.markdown(f"{len(trip.departures)} departure dates")
+    st.markdown(f"showing {len(trips)} of {total} trips")
+
+
+def dates_tab(trips: list[TripOut]) -> None:
+    """Render every returned departure by start date, under month headings."""
+    pairs = sorted(
+        ((d, t) for t in trips for d in t.departures), key=lambda p: p[0].start_date
+    )
+    st.markdown(f"**{len(pairs)} departure dates found**")
+    month = None
+    for d, trip in pairs:
+        if (d.start_date.year, d.start_date.month) != month:
+            month = (d.start_date.year, d.start_date.month)
+            st.markdown(f"### {d.start_date:%B %Y}")
+        with st.container(border=True):
+            days = (d.end_date - d.start_date).days + 1
+            st.markdown(
+                f"**{d.start_date.day} {d.start_date:%b}".upper() + f"** - {trip.title}"
+            )
+            st.markdown(
+                f"{d.start_date.isoformat()} → {d.end_date.isoformat()} ({days} days)"
+            )
+            st.markdown(f"{seats_label(d)} - €{d.price_eur}")
 
 
 def results(
@@ -118,8 +159,9 @@ def results(
             )
             st.markdown(f"Try removing: {removable}")
         return
-    for trip in response.results[:10]:
-        trip_card(trip)
-    st.markdown(
-        f"showing {min(len(response.results), 10)} of {response.total_trips} trips"
-    )
+    shown = response.results[:10]
+    trips, dates = st.tabs(["Trips", "Dates"])
+    with trips:
+        trips_tab(shown, response.total_trips)
+    with dates:
+        dates_tab(shown)
