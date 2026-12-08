@@ -40,8 +40,12 @@ class TripOut(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
     title: str
+    url: str
     destination: str
+    destination_label: str
     number_of_days: int
+    travel_style: str
+    physical_rating: str
     rating: RatingOut | None = None
     departures: list[DepartureOut]
 

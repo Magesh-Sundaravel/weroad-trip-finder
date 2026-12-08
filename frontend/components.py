@@ -1,5 +1,6 @@
-"""Render helpers: trip cards, the zero-results block, history and Change badges. They show what the backend returned."""
+"""Render helpers: trip tiles, the zero-results block, history and Change badges. They show what the backend returned."""
 
+from datetime import date
 from typing import Any
 
 import streamlit as st
@@ -81,34 +82,49 @@ def departure_line(departure: DepartureOut) -> str:
     )
 
 
-def trip_card(trip: TripOut) -> None:
-    """Render one trip with its returned departures nested."""
-    with st.container(border=True):
-        st.markdown(f"**{trip.title}** - {trip.destination}")
-        facts = [f"{trip.number_of_days} days"]
-        if trip.rating is not None:
-            facts.append(f"rating {trip.rating.value} ({trip.rating.count})")
-        if trip.departures:
-            facts.append(f"from €{min(d.price_eur for d in trip.departures)}")
-        st.markdown(" | ".join(facts))
+def trip_tile(trip: TripOut) -> None:
+    """Render one trip in the grid: what decides a booking, a See trip link, the dates."""
+    st.markdown(f"**{trip.title}**")
+    st.markdown(f":gray[{trip.destination_label} · {trip.destination}]")
+    facts = [f"{trip.number_of_days} days"]
+    if trip.rating is not None:
+        facts.append(f"⭐ {trip.rating.value} ({trip.rating.count})")
+    st.markdown(" · ".join(facts))
+    st.markdown(
+        f":blue[{trip.travel_style}] · "
+        f":orange[{EFFORT.get(trip.physical_rating, trip.physical_rating)}]"
+    )
+    if not trip.departures:
+        return
+    next_departure = min(trip.departures, key=lambda d: d.start_date)
+    st.markdown(
+        f"📅 Next: {short_date(next_departure.start_date)} - "
+        f"{short_date(next_departure.end_date)} · {seats_label(next_departure)}"
+    )
+    st.markdown(f"From  \n**€{min(d.price_eur for d in trip.departures)}**")
+    st.link_button("See trip", trip.url, type="primary", use_container_width=True)
+    with st.expander(f"See {len(trip.departures)} departure dates"):
         for departure in trip.departures:
             st.markdown(f"- {departure_line(departure)}")
 
 
-def trips_tab(trips: list[TripOut], total: int) -> None:
-    """Render a grid of trip cards, three per row, with the departure count."""
-    st.markdown(f"**{total} trips found**")
+def short_date(day: date) -> str:
+    """Return a date as "3 Nov 2026"."""
+    return f"{day.day} {day:%b %Y}"
+
+
+def trip_grid(trips: list[TripOut]) -> None:
+    """Render trip tiles, three per row."""
     for i in range(0, len(trips), 3):
         for col, trip in zip(st.columns(3), trips[i : i + 3]):
             with col, st.container(border=True):
-                st.markdown(f"**{trip.title}**")
-                facts = [f"{trip.number_of_days} days"]
-                if trip.rating is not None:
-                    facts.append(f"rating {trip.rating.value} ({trip.rating.count})")
-                st.markdown(" | ".join(facts))
-                if trip.departures:
-                    st.markdown(f"From €{min(d.price_eur for d in trip.departures)}")
-                st.markdown(f"{len(trip.departures)} departures")
+                trip_tile(trip)
+
+
+def trips_tab(trips: list[TripOut], total: int) -> None:
+    """Render the trip grid with the trip count."""
+    st.markdown(f"**{total} trips found**")
+    trip_grid(trips)
     st.markdown(f"showing {len(trips)} of {total} trips")
 
 
@@ -158,8 +174,7 @@ def alternatives_block(alternatives: list[AlternativeOut]) -> None:
             args=(i,),
         )
     if picked is not None and picked < len(alternatives):
-        for trip in alternatives[picked].results:
-            trip_card(trip)
+        trip_grid(alternatives[picked].results)
 
 
 def results(response: SearchOut) -> None:

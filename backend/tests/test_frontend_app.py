@@ -24,8 +24,12 @@ def trip(
 ) -> TripOut:
     return TripOut(
         title=title,
+        url="https://www.weroad.com/destinations/japan-classic",
         destination="Japan",
+        destination_label="Tokyo & Kyoto",
         number_of_days=9,
+        travel_style="Classic",
+        physical_rating="LOW",
         rating=RatingOut(value=4.8, count=120),
         departures=departures
         if departures is not None
@@ -404,7 +408,11 @@ def test_results_are_two_tabs_trips_and_departures(app: AppTest) -> None:
     assert [t.label for t in app.tabs] == ["Trips", "Departures"]
 
 
-def test_trips_tab_card_shows_facts_and_a_departure_count_not_the_departures(
+def conversation(app: AppTest):
+    return next(e for e in app.expander if e.label.startswith("Conversation"))
+
+
+def test_trips_tab_tile_shows_decision_facts_and_a_see_trip_link(
     app: AppTest,
 ) -> None:
     trips_tab = app.tabs[0]
@@ -412,11 +420,18 @@ def test_trips_tab_card_shows_facts_and_a_departure_count_not_the_departures(
 
     assert "12 trips found" in text
     assert "Japan Classic" in text
+    assert "Tokyo & Kyoto · Japan" in text
     assert "9 days" in text
     assert "4.8" in text
-    assert "From €1650" in text
-    assert "2 departures" in text
-    assert "2026-11-03" not in text
+    assert "Classic" in text and "Low effort" in text
+    assert "Next: 3 Nov 2026 - 11 Nov 2026 · 8 seats left" in text
+    assert "From  \n**€1650**" in text
+    [link] = trips_tab.get("link_button")
+    assert (link.label, link.proto.url) == (
+        "See trip",
+        "https://www.weroad.com/destinations/japan-classic",
+    )
+    assert [e.label for e in trips_tab.expander] == ["See 2 departure dates"]
 
 
 def test_trips_are_three_per_row(app: AppTest, stub: StubClient) -> None:
@@ -565,7 +580,7 @@ def test_clicking_an_alternative_shows_only_its_trips_and_switches_without_calls
     app.button(key="alternative_0").click().run()
 
     text = shown(app)
-    assert "Tokyo Lights" in text and "from €1650" in text
+    assert "Tokyo Lights" in text and "€1650" in text
     assert "Peru Trek" not in text
     assert "Keep Japan, change dates" in app.button(key="alternative_0").label
     assert app.button(key="alternative_0").label.startswith("● ")
@@ -666,17 +681,17 @@ def test_cooking_class_then_dates_leaves_both_applied(
 def test_history_sits_in_an_open_expander_and_survives_search(
     app: AppTest, stub: StubClient
 ) -> None:
-    assert not app.expander
+    assert not [e for e in app.expander if e.label.startswith("Conversation")]
     stub.reply_state = {"text": "beach", "date_mode": "fit"}
     send(app, "hello")
 
-    assert app.expander[0].label == "Conversation (2 messages)"
-    assert app.expander[0].proto.expanded is True
+    assert conversation(app).label == "Conversation (2 messages)"
+    assert conversation(app).proto.expanded is True
     assert [m.markdown[0].value for m in app.chat_message] == ["hello", "Sure."]
 
     app.button(key="search").click().run()
 
-    assert app.expander[0].label == "Conversation (2 messages)"
+    assert conversation(app).label == "Conversation (2 messages)"
 
 
 def test_search_after_a_message_is_deterministic(
@@ -788,7 +803,7 @@ def test_a_chat_failure_shows_an_error_and_keeps_state_history_and_badges(
 
     assert app.error
     assert app.session_state["state"] == state
-    assert app.expander[0].label == "Conversation (2 messages)"
+    assert conversation(app).label == "Conversation (2 messages)"
     assert badges(app)
 
 
