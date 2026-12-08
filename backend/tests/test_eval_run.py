@@ -27,7 +27,7 @@ def agent() -> Agent:
 TWO_TURNS = Case.model_validate(
     {
         "id": "japan-then-budget",
-        "category": "refinement",
+        "category": "accumulation",
         "notes": "test case",
         "page_state": {},
         "turns": [
@@ -105,6 +105,7 @@ def test_subset_selects_by_category_and_case_id() -> None:
         "faq-flights",
         "faq-currency-peru",
         "faq-cancel-booking",
+        "faq-no-coverage",
     ]
 
 
@@ -141,7 +142,10 @@ def _outcome(leaks: int = 0, reason: str | None = None) -> TurnOutcome:
         trip_recall=1,
         trip_violations=0,
         alternatives_match=1,
+        alternatives_exact=1,
+        no_results_match=1,
         leaks=leaks,
+        ungrounded=0,
     )
     return TurnOutcome(scores=scores, degraded_reason=reason, llm_calls=2)
 
@@ -172,6 +176,15 @@ def test_summary_flags_missed_targets_without_failing() -> None:
     assert "state_exact             0.75  target >= 0.80  MISSED" in summary
     assert "p50 2.0 s / p95 9.0 s" in summary
     assert "$0.00050" in summary
+
+
+def test_summary_shows_n_a_when_no_turn_scores_trip_recall() -> None:
+    judged = _outcome().scores.model_copy(update={"trip_recall": None})
+
+    summary, code = summarize("run", {"a": [TurnOutcome(judged, None, 1)]}, ["a"])
+
+    assert code == 0
+    assert "trip_recall              n/a" in summary
 
 
 def test_summary_shows_violations_order_and_faq_scores() -> None:

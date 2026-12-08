@@ -30,6 +30,9 @@ uv run --project backend streamlit run frontend/app.py
 # Flags override settings for this run only; --subset takes categories and/or case ids.
 PYTHONPATH=backend uv run --project backend python -m evals.run [--model M] [--effort E] [--prompt-version V] [--subset ...] [--name N]
 
+# Regenerate evals/cases.json: expected ids/alternatives are computed with search(), never typed (--dry only logs)
+PYTHONPATH=backend uv run --project backend python -m evals.generate [--dry]
+
 # Langfuse model prices (once per Langfuse project, idempotent; needs LANGFUSE_* keys; from repo root)
 PYTHONPATH=backend uv run --project backend python -m observability.prices
 ```

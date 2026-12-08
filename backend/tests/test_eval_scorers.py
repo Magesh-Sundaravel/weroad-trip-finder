@@ -4,22 +4,27 @@ import pytest
 
 from agent.trace import ToolCallTrace
 from catalog import Catalog, Departure, SalesStatus, Trip, get_catalog
-from evals.cases import Turn
+from evals.cases import ExpectedAlternative, ExpectedNoResults, Turn
 from evals.scorers import (
     TurnScores,
     aggregate,
+    alternatives_exact,
     alternatives_match,
     faq_match,
+    faq_no_coverage,
     leaks,
+    no_results_explained,
+    no_results_match,
     score_turn,
     state_exact,
     state_field_accuracy,
     trip_order,
     trip_recall,
     trip_violations,
+    ungrounded,
 )
 from search.response import AlternativeOut, SearchResponse
-from search.results import Constraint
+from search.results import Constraint, NoResults, Removable
 from search.state import SearchState
 
 
@@ -290,6 +295,7 @@ def test_score_turn_bundles_every_score(base_trip: Trip) -> None:
             expected_labels=["Change dates"],
         ),
         response=response,
+        message="",
         tool_calls=[],
         catalog=catalog,
         today=TODAY,
@@ -301,8 +307,11 @@ def test_score_turn_bundles_every_score(base_trip: Trip) -> None:
         trip_violations=0,
         trip_order=None,
         alternatives_match=1,
+        alternatives_exact=0,
+        no_results_match=1,
         faq_match=None,
         leaks=1,
+        ungrounded=0,
     )
 
 
@@ -313,6 +322,7 @@ def test_score_turn_uses_must_include_and_must_not_include(base_trip: Trip) -> N
     scores = score_turn(
         turn=_turn(must_include=[shown, 999], must_not_include=[shown]),
         response=response,
+        message="",
         tool_calls=[],
         catalog=catalog,
         today=TODAY,
@@ -327,7 +337,12 @@ def test_score_turn_checks_order_only_in_sort_cases(base_trip: Trip) -> None:
     turn = _turn(expected_state={"sort": "rating"}, expected_trip_ids=[shown])
 
     scores = score_turn(
-        turn=turn, response=response, tool_calls=[], catalog=catalog, today=TODAY
+        turn=turn,
+        response=response,
+        message="",
+        tool_calls=[],
+        catalog=catalog,
+        today=TODAY,
     )
 
     assert scores.trip_order == 1
@@ -340,6 +355,7 @@ def test_score_turn_scores_faqs_only_when_expected(base_trip: Trip) -> None:
     scores = score_turn(
         turn=turn,
         response=response,
+        message="",
         tool_calls=[_call("answer_faq", [4, 8])],
         catalog=catalog,
         today=TODAY,
@@ -355,7 +371,10 @@ def _scores(**fields: object) -> TurnScores:
         "trip_recall": 1.0,
         "trip_violations": 0,
         "alternatives_match": 1,
+        "alternatives_exact": 1,
+        "no_results_match": 1,
         "leaks": 0,
+        "ungrounded": 0,
     }
     return TurnScores.model_validate(base | fields)
 
@@ -370,7 +389,9 @@ def test_aggregate_takes_means_and_sums_counts() -> None:
             trip_violations=2,
             trip_order=0,
             alternatives_match=0,
+            alternatives_exact=0,
             leaks=3,
+            ungrounded=2,
         ),
         _scores(faq_match=1),
     ]
@@ -381,10 +402,202 @@ def test_aggregate_takes_means_and_sums_counts() -> None:
         trip_violations=2,
         trip_order=0.5,
         alternatives_match=2 / 3,
+        alternatives_exact=2 / 3,
+        no_results_match=1.0,
         faq_match=1.0,
         leaks=3,
+        ungrounded=2,
     )
 
 
 def test_aggregate_of_scores_that_never_apply_is_none() -> None:
     assert aggregate([_scores(), _scores()]).trip_order is None
+
+
+def test_scored_fields_limit_the_state_scores() -> None:
+    expected = _s(max_price=500, destinations=["Thailand"])
+    actual = _s(max_price=500, destinations=["Egypt"])
+
+    assert state_exact(expected, actual, ["max_price"]) == 1
+    assert state_field_accuracy(expected, actual, ["max_price"]) == 1.0
+    assert state_exact(expected, actual) == 0
+
+
+FAQ_URL = get_catalog().faqs[0].url
+
+
+@pytest.mark.parametrize(
+    ("calls", "message", "score"),
+    [
+        ([_call("answer_faq", [10, 39])], "Our FAQs don't cover that.", 1),
+        ([_call("answer_faq", [1])], f"Yes: {FAQ_URL}", 0),
+        ([_call("update_search_state", [])], "Our FAQs don't cover that.", 0),
+    ],
+    ids=["no-coverage", "cites-a-faq", "not-called"],
+)
+def test_faq_no_coverage_needs_the_faqs_checked_and_none_cited(
+    calls: list, message: str, score: int
+) -> None:
+    assert faq_no_coverage(calls, message, get_catalog()) == score
+
+
+def test_score_turn_scores_expected_no_coverage(base_trip: Trip) -> None:
+    response, catalog = _setup(base_trip, _dep("x"))
+    turn = _turn(expected_trip_ids=[], expect_no_faq=True)
+
+    scores = score_turn(
+        turn=turn,
+        response=response,
+        message="",
+        tool_calls=[_call("answer_faq", [])],
+        catalog=catalog,
+        today=TODAY,
+    )
+
+    assert scores.faq_match == 1
+
+
+def test_a_judgement_turn_scores_only_its_fields_and_exclusions(
+    base_trip: Trip,
+) -> None:
+    response, catalog = _setup(base_trip, _dep("x"))
+    shown = response.results[0].id
+    turn = _turn(
+        expected_state={"max_price": 500},
+        scored_fields=["max_price"],
+        must_not_include=[shown],
+    )
+
+    scores = score_turn(
+        turn=turn,
+        response=response,
+        message="",
+        tool_calls=[],
+        catalog=catalog,
+        today=TODAY,
+    )
+
+    assert (scores.trip_recall, scores.alternatives_exact) == (None, None)
+    assert (scores.no_results_match, scores.trip_violations) == (None, 1)
+
+
+def test_alternatives_exact_compares_dropped_kept_and_trips(base_trip: Trip) -> None:
+    response, _ = _setup(base_trip, _dep("x"), in_alternative=True)
+    alt = {"relaxed": "dates", "kept": [], "trip_ids": [base_trip.id]}
+
+    def score(*alts: dict) -> int:
+        expected = [ExpectedAlternative.model_validate(a) for a in alts]
+        return alternatives_exact(expected, response.alternatives)
+
+    assert score(alt) == 1
+    assert score(alt | {"kept": ["text"]}) == 0
+    assert score(alt | {"trip_ids": []}) == 0
+    assert score() == 0
+
+
+@pytest.mark.parametrize(
+    ("expected", "actual", "score"),
+    [
+        (None, None, 1),
+        (
+            {"blocked_by": "travelers", "max_seats": 2},
+            NoResults(blocked_by="travelers", max_seats=2),
+            1,
+        ),
+        (
+            {"suggest_remove": ["dates", "budget"]},
+            NoResults(suggest_remove=(Removable.DATES, Removable.BUDGET)),
+            1,
+        ),
+        ({"blocked_by": "travelers", "max_seats": 2}, NoResults(), 0),
+        (None, NoResults(), 0),
+        ({}, None, 0),
+    ],
+    ids=["both-absent", "travelers", "suggest", "wrong-cause", "unexpected", "missing"],
+)
+def test_no_results_match(expected: dict | None, actual: object, score: int) -> None:
+    exp = None if expected is None else ExpectedNoResults.model_validate(expected)
+    assert no_results_match(exp, actual) == score
+
+
+@pytest.mark.parametrize(
+    ("message", "count"),
+    [
+        ("Trips from €900, starting 16 October.", 0),
+        ("Leaves on 2026-10-23, back October 23rd.", 0),
+        ("Nothing under €500 (your budget).", 0),
+        ("Il viaggio costa 900 euro e parte il 16 ottobre.", 0),
+        ("It costs €1,234.", 1),
+        ("It starts on 3 March and costs 1.234€.", 2),
+        ("Dates 16–23 October work; 17-18 October don't.", 2),
+        ("2 seats left for 12 days.", 0),
+    ],
+    ids=[
+        "shown-price-and-date",
+        "end-date-iso-and-ordinal",
+        "state-budget",
+        "italian",
+        "invented-price",
+        "invented-date-and-price",
+        "ranges",
+        "plain-numbers",
+    ],
+)
+def test_ungrounded_counts_prices_and_dates_not_in_the_data(
+    base_trip: Trip, message: str, count: int
+) -> None:
+    response, catalog = _setup(base_trip, _dep("x"))
+    response.state = SearchState(max_price=500)
+
+    assert ungrounded(message, response, catalog, TODAY) == count
+
+
+def test_ungrounded_rejects_the_price_of_a_hidden_departure(base_trip: Trip) -> None:
+    hidden = _dep("x", status=SalesStatus.SOLD_OUT).model_copy(
+        update={"price_eur": 777}
+    )
+    response, catalog = _setup(base_trip, hidden)
+
+    assert ungrounded("Only €777!", response, catalog, TODAY) == 1
+
+
+@pytest.mark.parametrize(
+    ("message", "expected", "score"),
+    [
+        (
+            "No departure has 3 seats; the most is 2 seats left.",
+            {"blocked_by": "travelers", "max_seats": 2},
+            1,
+        ),
+        (
+            "Only two seats are left on it.",
+            {"blocked_by": "travelers", "max_seats": 2},
+            1,
+        ),
+        (
+            "Ci sono solo 2 posti liberi.",
+            {"blocked_by": "travelers", "max_seats": 2},
+            1,
+        ),
+        ("Nothing matches, sorry.", {"blocked_by": "travelers", "max_seats": 2}, 0),
+        ("Try removing the dates.", {"suggest_remove": ["dates", "budget"]}, 1),
+        ("Try a higher price.", {"suggest_remove": ["budget"]}, 1),
+        ("Nothing found.", {"suggest_remove": ["dates", "budget"]}, 0),
+        ("Anything.", None, None),
+    ],
+    ids=[
+        "digits",
+        "word",
+        "italian",
+        "silent",
+        "filter",
+        "synonym",
+        "no-filter",
+        "n/a",
+    ],
+)
+def test_no_results_explained_needs_the_cause_in_the_reply(
+    message: str, expected: dict | None, score: int | None
+) -> None:
+    exp = None if expected is None else ExpectedNoResults.model_validate(expected)
+    assert no_results_explained(message, exp) == score

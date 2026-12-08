@@ -67,8 +67,8 @@ def test_prompt_maps_latin_america_to_its_destinations(catalog: Catalog) -> None
     ) in prompt
 
 
-def test_default_prompt_version_is_v2() -> None:
-    assert Settings(_env_file=None).prompt_version == "v2"
+def test_default_prompt_version_is_v3() -> None:
+    assert Settings(_env_file=None).prompt_version == "v3"
 
 
 def test_recorded_v1_prompt_still_renders_without_regions(catalog: Catalog) -> None:

@@ -55,3 +55,7 @@ _Avoid_: chip, quick reply, recommendation
 **Trap**:
 A **Golden set** case whose search would reach a non-bookable **Departure**, named in its notes, so a **Leak** would show up in its scores.
 _Avoid_: negative case, edge case
+
+**Vague amount**:
+A wish without a number that the LLM turns into a fixed **SearchState** value: "cheap" or "not too expensive" → `max_price` 500; "short" → `max_days` 3; "a long weekend" → `max_days` 4; "spring" → 1 March to 31 May (northern hemisphere), `date_mode` `start`.
+_Avoid_: default budget, fuzzy filter

@@ -1,122 +1,771 @@
 {
   "cases": [
     {
+      "id": "peru-cheaper",
+      "category": "page-state",
+      "notes": "Starts from the page state; the user never repeats 'Peru'. 'cheaper ones' sorts by price.",
+      "page_state": {
+        "text": "Peru"
+      },
+      "turns": [
+        {
+          "message": "cheaper ones",
+          "expected_state": {
+            "text": "Peru",
+            "sort": "price"
+          },
+          "expected_trip_ids": [
+            20
+          ],
+          "expected_labels": [],
+          "expected_alternatives": [],
+          "rule_refs": [
+            "rule:3",
+            "readme:start-from-current-search",
+            "D3",
+            "D4"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "no-change",
+      "category": "page-state",
+      "notes": "Asks for results without changing the page state: an empty Patch re-searches it (ADR-0011). Smoke: the prompt quotes this message.",
+      "tags": [
+        "smoke"
+      ],
+      "page_state": {
+        "text": "Peru"
+      },
+      "turns": [
+        {
+          "message": "what have you got?",
+          "expected_state": {
+            "text": "Peru"
+          },
+          "expected_trip_ids": [
+            20
+          ],
+          "expected_labels": [],
+          "expected_alternatives": [],
+          "rule_refs": [
+            "rule:3",
+            "ADR-0011",
+            "D7"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "page-europe-december-budget",
+      "category": "page-state",
+      "notes": "Page state carries Europe and December (date_mode start, as the page's date picker gives); the user only adds a budget and never repeats them.",
+      "page_state": {
+        "continents": [
+          "Europe"
+        ],
+        "date_from": "2026-12-01",
+        "date_to": "2026-12-31",
+        "date_mode": "start"
+      },
+      "turns": [
+        {
+          "message": "something under €500",
+          "expected_state": {
+            "continents": [
+              "Europe"
+            ],
+            "date_from": "2026-12-01",
+            "date_to": "2026-12-31",
+            "date_mode": "start",
+            "max_price": 500
+          },
+          "expected_trip_ids": [
+            21,
+            5,
+            30,
+            31,
+            46,
+            36,
+            12,
+            27,
+            48,
+            49
+          ],
+          "expected_labels": [],
+          "expected_alternatives": [],
+          "rule_refs": [
+            "rule:3",
+            "rule:4",
+            "D4",
+            "glossary:Page state",
+            "glossary:date_mode"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "page-asia-best-rated",
+      "category": "page-state",
+      "notes": "Page state carries Asia and max_days 10; asking for the highest rated only sets sort rating. Worded unlike the prompt's 'best rated'.",
+      "page_state": {
+        "continents": [
+          "Asia"
+        ],
+        "max_days": 10
+      },
+      "turns": [
+        {
+          "message": "which of these do travellers rate highest?",
+          "expected_state": {
+            "continents": [
+              "Asia"
+            ],
+            "max_days": 10,
+            "sort": "rating"
+          },
+          "expected_trip_ids": [
+            8,
+            28,
+            15,
+            40,
+            16,
+            43,
+            45
+          ],
+          "expected_labels": [],
+          "expected_alternatives": [],
+          "rule_refs": [
+            "rule:3",
+            "D3",
+            "D4"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "page-africa-winter-three-turns",
+      "category": "page-state",
+      "notes": "Three refinements on top of a page state (Africa, Nov-Jan from the date picker, so start): each turn keeps the page fields and every earlier refinement.",
+      "page_state": {
+        "continents": [
+          "Africa"
+        ],
+        "date_from": "2026-11-01",
+        "date_to": "2027-01-31",
+        "date_mode": "start"
+      },
+      "turns": [
+        {
+          "message": "keep it under 2k",
+          "expected_state": {
+            "continents": [
+              "Africa"
+            ],
+            "date_from": "2026-11-01",
+            "date_to": "2027-01-31",
+            "date_mode": "start",
+            "max_price": 2000
+          },
+          "expected_trip_ids": [
+            35,
+            6,
+            3,
+            47,
+            24
+          ],
+          "expected_labels": [],
+          "expected_alternatives": [],
+          "rule_refs": [
+            "rule:3",
+            "rule:4",
+            "D4",
+            "glossary:Page state"
+          ]
+        },
+        {
+          "message": "there are two of us",
+          "expected_state": {
+            "continents": [
+              "Africa"
+            ],
+            "date_from": "2026-11-01",
+            "date_to": "2027-01-31",
+            "date_mode": "start",
+            "max_price": 2000,
+            "travelers": 2
+          },
+          "expected_trip_ids": [
+            35,
+            3,
+            6,
+            47,
+            24
+          ],
+          "expected_labels": [],
+          "expected_alternatives": [],
+          "rule_refs": [
+            "rule:4",
+            "D8",
+            "readme:refine-natural-language"
+          ]
+        },
+        {
+          "message": "earliest departures first",
+          "expected_state": {
+            "continents": [
+              "Africa"
+            ],
+            "date_from": "2026-11-01",
+            "date_to": "2027-01-31",
+            "date_mode": "start",
+            "max_price": 2000,
+            "travelers": 2,
+            "sort": "date"
+          },
+          "expected_trip_ids": [
+            35,
+            3,
+            6,
+            47,
+            24
+          ],
+          "expected_labels": [],
+          "expected_alternatives": [],
+          "rule_refs": [
+            "rule:4",
+            "D3"
+          ]
+        }
+      ]
+    },
+    {
       "id": "simple-destination",
-      "category": "parsing",
-      "notes": "One destination plus a vague season: next spring (1 March to 31 May 2027), date_mode start. Northern-hemisphere assumption: spring is March to May.",
+      "category": "interpretation",
+      "notes": "One destination plus a season: spring is 1 March to 31 May 2027 (Vague amount), date_mode start.",
       "page_state": {},
       "turns": [
         {
           "message": "Japan in spring",
           "expected_state": {
-            "destinations": ["Japan"],
+            "destinations": [
+              "Japan"
+            ],
             "date_from": "2027-03-01",
             "date_to": "2027-05-31",
             "date_mode": "start"
           },
-          "expected_trip_ids": [2],
-          "expected_labels": []
+          "expected_trip_ids": [
+            2
+          ],
+          "expected_labels": [],
+          "expected_alternatives": [],
+          "rule_refs": [
+            "D1",
+            "glossary:Vague amount",
+            "glossary:date_mode",
+            "readme:llm-updates-state"
+          ]
         }
       ]
     },
     {
       "id": "budget-mood",
-      "category": "parsing",
-      "notes": "Continent, max price and a mood in one message; 'relaxing' sets the relax mood (strong) and max_physical LOW, not a travel type (ADR-0007).",
+      "category": "interpretation",
+      "notes": "Continent, max price and a mood in one message; 'relaxing' sets the relax mood (strong) and max_physical LOW, not a travel type (ADR-0007). Moods only rank, so the turn checks must_include (Europe, LOW, under €1,000, relax >= 65: Switzerland, Denmark, Latvia, Poland) and must_not_include (Croatia is MEDIUM, Tunisia is Africa, Iceland is over budget) instead of the threshold-dependent top 10. Smoke: the prompt quotes 'something relaxing'.",
+      "tags": [
+        "smoke"
+      ],
       "page_state": {},
       "turns": [
         {
           "message": "something relaxing in Europe under €1,000",
           "expected_state": {
-            "continents": ["Europe"],
+            "continents": [
+              "Europe"
+            ],
             "max_price": 1000,
-            "moods": {"relax": 60},
+            "moods": {
+              "relax": 60
+            },
             "max_physical": "LOW"
           },
-          "expected_trip_ids": [21, 46, 5, 27, 14, 36, 12, 17, 37, 49],
-          "expected_labels": []
+          "must_include": [
+            5,
+            21,
+            27,
+            46
+          ],
+          "must_not_include": [
+            31,
+            47,
+            9
+          ],
+          "expected_labels": [],
+          "expected_alternatives": [],
+          "rule_refs": [
+            "ADR-0007",
+            "D5",
+            "D6",
+            "glossary:Mood level",
+            "profile:§14"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "many-filters",
+      "category": "interpretation",
+      "notes": "Several filters in one message, worded unlike the prompt: '1.5k tops' is max_price 1500, 'leaving in October' is vague (start) and 'hiking' names the Trekking & Hiking travel type (D10).",
+      "page_state": {},
+      "turns": [
+        {
+          "message": "Asia, 1.5k tops, leaving in October, and I love hiking",
+          "expected_state": {
+            "continents": [
+              "Asia"
+            ],
+            "max_price": 1500,
+            "date_from": "2026-10-01",
+            "date_to": "2026-10-31",
+            "date_mode": "start",
+            "travel_types": [
+              "Trekking & Hiking"
+            ]
+          },
+          "expected_trip_ids": [
+            45
+          ],
+          "expected_labels": [],
+          "expected_alternatives": [],
+          "rule_refs": [
+            "D1",
+            "D5",
+            "D10",
+            "glossary:date_mode"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "safari-group",
+      "category": "interpretation",
+      "notes": "Safari travel type plus a group of 6: only departures with at least 6 seats left (D8, strict seatsLeft >= n). Smoke: 'safari' is the travel type's own name, the prompt's example.",
+      "tags": [
+        "smoke"
+      ],
+      "page_state": {},
+      "turns": [
+        {
+          "message": "a group of six of us, safari please",
+          "expected_state": {
+            "travel_types": [
+              "Safari"
+            ],
+            "travelers": 6
+          },
+          "expected_trip_ids": [
+            26,
+            44
+          ],
+          "expected_labels": [],
+          "expected_alternatives": [],
+          "rule_refs": [
+            "D8",
+            "D10",
+            "ADR-0002"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "long-weekend-europe",
+      "category": "interpretation",
+      "notes": "'a long weekend' is max_days 4 (Vague amount); 'during December' is vague (start); 'guaranteed to run' means confirmed departures (confirmed_only, profile §12), worded unlike the prompt. Smoke: the prompt quotes 'a long weekend'.",
+      "tags": [
+        "smoke"
+      ],
+      "page_state": {},
+      "turns": [
+        {
+          "message": "A long weekend away in Europe during December, only departures that are guaranteed to run",
+          "expected_state": {
+            "continents": [
+              "Europe"
+            ],
+            "date_from": "2026-12-01",
+            "date_to": "2026-12-31",
+            "date_mode": "start",
+            "max_days": 4,
+            "confirmed_only": true
+          },
+          "expected_trip_ids": [
+            5,
+            46
+          ],
+          "expected_labels": [],
+          "expected_alternatives": [],
+          "rule_refs": [
+            "glossary:Vague amount",
+            "D1",
+            "D5",
+            "profile:§12"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cultural-pair-private-room",
+      "category": "interpretation",
+      "notes": "Mood word plus group, age and a room need: 'cultural' sets the culture mood (strong), not Art & Culture (ADR-0007); 'the two of us' is travelers 2; 'both 29' is age 29; 'rather not share a room' is private_room. Moods only rank, so must_include lists trips with culture >= 80 that pass the hard filters (Denmark, Latvia and India score higher but fail them), and must_not_include trips with no departure that has a private room, 2 seats and the 29 age band. Smoke: the prompt quotes 'cultural' as a mood word.",
+      "tags": [
+        "smoke"
+      ],
+      "page_state": {},
+      "turns": [
+        {
+          "message": "Something cultural for the two of us, we're both 29, and we'd rather not share a room",
+          "expected_state": {
+            "travelers": 2,
+            "age": 29,
+            "moods": {
+              "culture": 60
+            },
+            "private_room": true
+          },
+          "must_include": [
+            12,
+            3,
+            5
+          ],
+          "must_not_include": [
+            8,
+            9,
+            22,
+            27
+          ],
+          "expected_labels": [],
+          "expected_alternatives": [],
+          "rule_refs": [
+            "ADR-0007",
+            "D6",
+            "D8",
+            "glossary:Mood level",
+            "profile:§12"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "physical-asia",
+      "category": "interpretation",
+      "notes": "'bad knee, nothing strenuous' is max_physical LOW (profile §14), worded unlike the prompt's 'nothing too physical'. Asia includes the null-continent trips filled by the country map (ADR-0005).",
+      "page_state": {},
+      "turns": [
+        {
+          "message": "I've got a bad knee, so nothing strenuous, somewhere in Asia",
+          "expected_state": {
+            "continents": [
+              "Asia"
+            ],
+            "max_physical": "LOW"
+          },
+          "expected_trip_ids": [
+            16
+          ],
+          "expected_labels": [],
+          "expected_alternatives": [],
+          "rule_refs": [
+            "profile:§12",
+            "profile:§14",
+            "D5",
+            "ADR-0005"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "type-wellness",
+      "category": "interpretation",
+      "notes": "'wellness trip' names the Relax & Wellbeing travel type, so it sets travel_types, not text or a mood. Smoke: the prompt quotes it.",
+      "tags": [
+        "smoke"
+      ],
+      "page_state": {},
+      "turns": [
+        {
+          "message": "I'd like a wellness trip",
+          "expected_state": {
+            "travel_types": [
+              "Relax & Wellbeing"
+            ]
+          },
+          "expected_trip_ids": [
+            27
+          ],
+          "expected_labels": [],
+          "expected_alternatives": [],
+          "rule_refs": [
+            "D10",
+            "ADR-0007"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "text-snorkelling",
+      "category": "interpretation",
+      "notes": "Snorkelling is an activity with no travel type: text with synonyms, travel_types empty. Results depend on the synonyms, so the turn checks must_include (trips that name snorkelling) and must_not_include (Beach Life trips that never mention it: Albania, Cape Verde). Smoke: the prompt quotes 'snorkelling'.",
+      "tags": [
+        "smoke"
+      ],
+      "page_state": {},
+      "turns": [
+        {
+          "message": "trips with snorkelling",
+          "expected_state": {
+            "text": "snorkelling",
+            "text_synonyms": [
+              "snorkel",
+              "snorkeling",
+              "reef"
+            ]
+          },
+          "must_include": [
+            39,
+            18,
+            19,
+            16,
+            24,
+            50,
+            29
+          ],
+          "must_not_include": [
+            10,
+            35
+          ],
+          "expected_labels": [],
+          "expected_alternatives": [],
+          "rule_refs": [
+            "D2",
+            "D10",
+            "ADR-0003"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "text-christmas-markets",
+      "category": "interpretation",
+      "notes": "'Christmas markets' is not a travel type (Special events and Local traditions are close but not named): text with synonyms. must_include: the trips that name Christmas markets (Balkan Christmas Markets, Strasbourg and Colmar, Copenhagen); must_not_include: unrelated trips at the top of the unfiltered search, which show up if the text filter is lost.",
+      "page_state": {},
+      "turns": [
+        {
+          "message": "Christmas markets",
+          "expected_state": {
+            "text": "Christmas markets",
+            "text_synonyms": [
+              "Christmas",
+              "Advent",
+              "festive"
+            ]
+          },
+          "must_include": [
+            42,
+            14,
+            21
+          ],
+          "must_not_include": [
+            3,
+            9,
+            11,
+            17
+          ],
+          "expected_labels": [],
+          "expected_alternatives": [],
+          "rule_refs": [
+            "D2",
+            "D10",
+            "ADR-0003"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "short-cheap-europe",
+      "category": "interpretation",
+      "notes": "The two Vague amounts the user fixed: 'short' is max_days 3 and 'cheap' is max_price 500. Smoke: the prompt quotes both words.",
+      "tags": [
+        "smoke"
+      ],
+      "page_state": {},
+      "turns": [
+        {
+          "message": "something short and cheap in Europe",
+          "expected_state": {
+            "continents": [
+              "Europe"
+            ],
+            "max_days": 3,
+            "max_price": 500
+          },
+          "expected_trip_ids": [
+            12,
+            21,
+            46,
+            31,
+            30,
+            36,
+            49,
+            5,
+            27,
+            48
+          ],
+          "expected_labels": [],
+          "expected_alternatives": [],
+          "rule_refs": [
+            "glossary:Vague amount",
+            "D5"
+          ]
         }
       ]
     },
     {
       "id": "cooking-then-dates",
-      "category": "refinement",
-      "notes": "Refinements accumulate; the second turn hits zero results and returns one Alternative (dropping cooking also leaves 19-24 October empty). Turn 1 results depend on the model's synonyms, so it checks must_include (Bali, Thailand, Costa Rica and India name a cooking class or cooking with locals, and stay in the results across plausible synonym sets) instead of exact trips; must_not_include are unrelated trips at the top of the unfiltered search (Morocco Express, Iceland, Sweden, Transylvania Express), which show up if the text filter is lost.",
+      "category": "accumulation",
+      "notes": "README rule 4 example, then a third refinement. Turn 1 checks must_include (Bali, Thailand, Costa Rica, Madagascar name cooking; India's 'cooking show' is a false positive, profile §7, so it is not required). Turn 2 is the profile §10 cooking query: zero results and one Alternative (dropping cooking leaves 19-24 October empty). Its label quotes the model's text ('cooking class' vs 'cooking classes'), so the turn checks the Alternative's dropped/kept constraints and trips, not the label. Turn 3 replaces the dates with a vague November. Smoke: the prompt quotes turns 1 and 2.",
+      "tags": [
+        "smoke"
+      ],
       "page_state": {},
       "turns": [
         {
           "message": "only trips with a cooking class",
           "expected_state": {
             "text": "cooking class",
-            "text_synonyms": ["cook", "cooking", "culinary"]
+            "text_synonyms": [
+              "cook",
+              "cooking",
+              "culinary"
+            ]
           },
-          "must_include": [15, 19, 13, 40],
-          "must_not_include": [3, 9, 11, 17],
-          "expected_labels": []
+          "must_include": [
+            15,
+            19,
+            13,
+            24
+          ],
+          "must_not_include": [
+            3,
+            9,
+            11,
+            17
+          ],
+          "expected_labels": [],
+          "expected_alternatives": [],
+          "rule_refs": [
+            "D2",
+            "ADR-0003",
+            "profile:§7"
+          ]
         },
         {
           "message": "I only have 19–24 October",
           "expected_state": {
             "text": "cooking class",
-            "text_synonyms": ["cook", "cooking", "culinary"],
+            "text_synonyms": [
+              "cook",
+              "cooking",
+              "culinary"
+            ],
             "date_from": "2026-10-19",
             "date_to": "2026-10-24",
             "date_mode": "fit"
           },
           "expected_trip_ids": [],
-          "expected_labels": ["Keep cooking class, change dates"]
-        }
-      ]
-    },
-    {
-      "id": "peru-cheaper",
-      "category": "page-state",
-      "notes": "Starts from the page state; the user never repeats 'Peru'. 'cheaper ones' sorts by price.",
-      "page_state": {"text": "Peru"},
-      "turns": [
+          "expected_labels": null,
+          "expected_alternatives": [
+            {
+              "relaxed": "dates",
+              "kept": [
+                "text"
+              ],
+              "trip_ids": [
+                24,
+                19,
+                13
+              ]
+            }
+          ],
+          "rule_refs": [
+            "rule:2",
+            "rule:4",
+            "D1",
+            "D3",
+            "ADR-0004",
+            "profile:§10",
+            "glossary:date_mode"
+          ]
+        },
         {
-          "message": "cheaper ones",
-          "expected_state": {"text": "Peru", "sort": "price"},
-          "expected_trip_ids": [20],
-          "expected_labels": []
-        }
-      ]
-    },
-    {
-      "id": "many-filters",
-      "category": "parsing",
-      "notes": "Several filters in one message; 'October' is vague (date_mode start) and 'hiking' names the Trekking & Hiking travel type.",
-      "page_state": {},
-      "turns": [
-        {
-          "message": "Asia, under €1,500, October, with hiking",
+          "message": "fine, then any time in November",
           "expected_state": {
-            "continents": ["Asia"],
-            "max_price": 1500,
-            "date_from": "2026-10-01",
-            "date_to": "2026-10-31",
-            "date_mode": "start",
-            "travel_types": ["Trekking & Hiking"]
+            "text": "cooking class",
+            "text_synonyms": [
+              "cook",
+              "cooking",
+              "culinary"
+            ],
+            "date_from": "2026-11-01",
+            "date_to": "2026-11-30",
+            "date_mode": "start"
           },
-          "expected_trip_ids": [45],
-          "expected_labels": []
+          "must_include": [
+            19
+          ],
+          "must_not_include": [
+            24,
+            13
+          ],
+          "expected_labels": [],
+          "expected_alternatives": [],
+          "rule_refs": [
+            "rule:4",
+            "D1",
+            "glossary:date_mode",
+            "glossary:Patch"
+          ]
         }
       ]
     },
     {
       "id": "switch-destination",
-      "category": "refinement",
-      "notes": "Second turn removes the destination set in the first; Latin America is a region alias (ADR-0005): its destinations, not the America continent, so Canada and the United States stay out.",
+      "category": "accumulation",
+      "notes": "Turn 2 removes Japan and sets Latin America, a Region alias (ADR-0005): its destinations, not the America continent, so Canada and the United States stay out. Worded unlike the prompt's 'forget Japan'. Turn 3 adds a duration and keeps the region (Ecuador is 15 days). Smoke: 'Latin America' is in the prompt's region list.",
+      "tags": [
+        "smoke"
+      ],
       "page_state": {},
       "turns": [
         {
           "message": "Japan",
-          "expected_state": {"destinations": ["Japan"]},
-          "expected_trip_ids": [2],
-          "expected_labels": []
+          "expected_state": {
+            "destinations": [
+              "Japan"
+            ]
+          },
+          "expected_trip_ids": [
+            2
+          ],
+          "expected_labels": [],
+          "expected_alternatives": [],
+          "rule_refs": [
+            "readme:llm-updates-state"
+          ]
         },
         {
-          "message": "forget Japan, show me Latin America",
+          "message": "actually drop Japan, I'd rather go somewhere in Latin America",
           "expected_state": {
             "destinations": [
               "Argentina",
@@ -130,425 +779,1184 @@
               "Puerto Rico"
             ]
           },
-          "expected_trip_ids": [18, 13, 33, 34, 23, 50, 20, 32, 39],
-          "expected_labels": []
-        }
-      ]
-    },
-    {
-      "id": "safari-group",
-      "category": "parsing",
-      "notes": "Safari travel type plus travelers 6: only departures with 6 seats left.",
-      "page_state": {},
-      "turns": [
-        {
-          "message": "safari for 6 people",
-          "expected_state": {"travel_types": ["Safari"], "travelers": 6},
-          "expected_trip_ids": [26, 44],
-          "expected_labels": []
-        }
-      ]
-    },
-    {
-      "id": "no-change",
-      "category": "page-state",
-      "notes": "Asks for results without changing the page state: an empty Patch re-searches it (ADR-0011).",
-      "page_state": {"text": "Peru"},
-      "turns": [
-        {
-          "message": "what have you got?",
-          "expected_state": {"text": "Peru"},
-          "expected_trip_ids": [20],
-          "expected_labels": []
-        }
-      ]
-    },
-    {
-      "id": "faq-flights",
-      "category": "faq",
-      "notes": "FAQ question; the search state stays unchanged and the results are the empty search's top 10. answer_faq must return FAQ 1 (Are flights included?).",
-      "page_state": {},
-      "turns": [
-        {
-          "message": "are flights included?",
-          "expected_state": {},
-          "expected_trip_ids": [12, 9, 21, 17, 3, 45, 24, 11, 46, 2],
+          "expected_trip_ids": [
+            18,
+            13,
+            33,
+            34,
+            23,
+            50,
+            20,
+            32,
+            39
+          ],
           "expected_labels": [],
-          "expected_faq_ids": [1]
-        }
-      ]
-    },
-    {
-      "id": "long-weekend-europe",
-      "category": "parsing",
-      "notes": "'a long weekend' sets max_days 4; 'in December' is vague (date_mode start); 'confirmed departures only' sets confirmed_only.",
-      "page_state": {},
-      "turns": [
+          "expected_alternatives": [],
+          "rule_refs": [
+            "ADR-0005",
+            "glossary:Region alias",
+            "glossary:Patch"
+          ]
+        },
         {
-          "message": "A long weekend in Europe in December, confirmed departures only",
+          "message": "two weeks max",
           "expected_state": {
-            "continents": ["Europe"],
-            "date_from": "2026-12-01",
-            "date_to": "2026-12-31",
-            "date_mode": "start",
-            "max_days": 4,
-            "confirmed_only": true
+            "destinations": [
+              "Argentina",
+              "Colombia",
+              "Costa Rica",
+              "Dominican Republic",
+              "Ecuador",
+              "Guatemala",
+              "Mexico",
+              "Peru",
+              "Puerto Rico"
+            ],
+            "max_days": 14
           },
-          "expected_trip_ids": [5, 46],
-          "expected_labels": []
-        }
-      ]
-    },
-    {
-      "id": "cultural-pair-private-room",
-      "category": "parsing",
-      "notes": "Mood word plus group, age and a practical need: 'cultural' sets the culture mood (strong), not Art & Culture (ADR-0007); 'the two of us' sets travelers 2; 'we're both 29' sets age 29; 'a private room' sets private_room.",
-      "page_state": {},
-      "turns": [
-        {
-          "message": "Something cultural for the two of us, we're both 29, and we'd like a private room",
-          "expected_state": {
-            "travelers": 2,
-            "age": 29,
-            "moods": {"culture": 60},
-            "private_room": true
-          },
-          "expected_trip_ids": [12, 3, 2, 31, 35, 30, 49, 5, 19, 28],
-          "expected_labels": []
+          "expected_trip_ids": [
+            18,
+            13,
+            33,
+            34,
+            23,
+            50,
+            20,
+            32
+          ],
+          "expected_labels": [],
+          "expected_alternatives": [],
+          "rule_refs": [
+            "rule:4",
+            "readme:refine-natural-language"
+          ]
         }
       ]
     },
     {
       "id": "add-destination",
-      "category": "refinement",
-      "notes": "Refinement 'add': 'also Vietnam' adds to destinations instead of replacing Japan.",
+      "category": "accumulation",
+      "notes": "Patch 'add' twice: 'also Vietnam' (quoted in the prompt, so smoke), then South Korea, an alias of the Korea destination.",
+      "tags": [
+        "smoke"
+      ],
       "page_state": {},
       "turns": [
         {
           "message": "Japan",
-          "expected_state": {"destinations": ["Japan"]},
-          "expected_trip_ids": [2],
-          "expected_labels": []
+          "expected_state": {
+            "destinations": [
+              "Japan"
+            ]
+          },
+          "expected_trip_ids": [
+            2
+          ],
+          "expected_labels": [],
+          "expected_alternatives": [],
+          "rule_refs": [
+            "readme:llm-updates-state"
+          ]
         },
         {
           "message": "also Vietnam",
-          "expected_state": {"destinations": ["Japan", "Vietnam"]},
-          "expected_trip_ids": [2, 7],
-          "expected_labels": []
+          "expected_state": {
+            "destinations": [
+              "Japan",
+              "Vietnam"
+            ]
+          },
+          "expected_trip_ids": [
+            2,
+            7
+          ],
+          "expected_labels": [],
+          "expected_alternatives": [],
+          "rule_refs": [
+            "glossary:Patch",
+            "rule:4"
+          ]
+        },
+        {
+          "message": "throw in South Korea as well",
+          "expected_state": {
+            "destinations": [
+              "Japan",
+              "Vietnam",
+              "Korea"
+            ]
+          },
+          "expected_trip_ids": [
+            2,
+            7,
+            28
+          ],
+          "expected_labels": [],
+          "expected_alternatives": [],
+          "rule_refs": [
+            "glossary:Patch",
+            "rule:4"
+          ]
         }
       ]
     },
     {
       "id": "replace-budget",
-      "category": "refinement",
-      "notes": "Refinement 'replace': the second turn replaces max_price 1000 with 2000 and keeps Africa.",
+      "category": "accumulation",
+      "notes": "Patch 'replace': turn 2 replaces max_price 1000 with 2000 and keeps Africa (all 7 African trips via the country map, ADR-0005); turn 3 adds a duration.",
       "page_state": {},
       "turns": [
         {
           "message": "Africa, under €1,000",
-          "expected_state": {"continents": ["Africa"], "max_price": 1000},
-          "expected_trip_ids": [3, 47],
-          "expected_labels": []
+          "expected_state": {
+            "continents": [
+              "Africa"
+            ],
+            "max_price": 1000
+          },
+          "expected_trip_ids": [
+            3,
+            47
+          ],
+          "expected_labels": [],
+          "expected_alternatives": [],
+          "rule_refs": [
+            "D5",
+            "ADR-0005"
+          ]
         },
         {
           "message": "ok, I can go up to €2,000",
-          "expected_state": {"continents": ["Africa"], "max_price": 2000},
-          "expected_trip_ids": [3, 24, 35, 6, 47],
-          "expected_labels": []
-        }
-      ]
-    },
-    {
-      "id": "clear-budget",
-      "category": "refinement",
-      "notes": "Refinement 'clear': 'any budget' clears max_price and keeps Asia.",
-      "page_state": {},
-      "turns": [
-        {
-          "message": "Asia, under €1,500",
-          "expected_state": {"continents": ["Asia"], "max_price": 1500},
-          "expected_trip_ids": [45, 40, 15, 16, 43, 8],
-          "expected_labels": []
+          "expected_state": {
+            "continents": [
+              "Africa"
+            ],
+            "max_price": 2000
+          },
+          "expected_trip_ids": [
+            3,
+            24,
+            35,
+            6,
+            47
+          ],
+          "expected_labels": [],
+          "expected_alternatives": [],
+          "rule_refs": [
+            "glossary:Patch",
+            "rule:4"
+          ]
         },
         {
-          "message": "actually, any budget",
-          "expected_state": {"continents": ["Asia"]},
-          "expected_trip_ids": [45, 2, 7, 19, 28, 4, 40, 29, 16, 15],
-          "expected_labels": []
+          "message": "and nothing longer than 9 days",
+          "expected_state": {
+            "continents": [
+              "Africa"
+            ],
+            "max_price": 2000,
+            "max_days": 9
+          },
+          "expected_trip_ids": [
+            3,
+            35,
+            6,
+            47
+          ],
+          "expected_labels": [],
+          "expected_alternatives": [],
+          "rule_refs": [
+            "rule:4"
+          ]
         }
       ]
     },
     {
       "id": "clear-dates",
-      "category": "refinement",
-      "notes": "Refinement 'clear': 'any dates' clears date_from and date_to and keeps Beach Life. Clearing both dates resets date_mode to its default.",
+      "category": "accumulation",
+      "notes": "Patch 'clear': turn 2 clears both dates (date_mode resets to fit) and keeps Beach Life; turn 3 sorts by price, worded unlike the prompt's 'cheapest first'.",
       "page_state": {},
       "turns": [
         {
-          "message": "beach holiday in December",
+          "message": "a beach trip over December",
           "expected_state": {
             "date_from": "2026-12-01",
             "date_to": "2026-12-31",
             "date_mode": "start",
-            "travel_types": ["Beach Life"]
+            "travel_types": [
+              "Beach Life"
+            ]
           },
-          "expected_trip_ids": [35, 50, 29, 16],
-          "expected_labels": []
+          "expected_trip_ids": [
+            35,
+            50,
+            29,
+            16
+          ],
+          "expected_labels": [],
+          "expected_alternatives": [],
+          "rule_refs": [
+            "D1",
+            "D10",
+            "glossary:date_mode"
+          ]
         },
         {
-          "message": "forget the dates, any time is fine",
-          "expected_state": {"travel_types": ["Beach Life"]},
-          "expected_trip_ids": [35, 50, 29, 16, 10],
-          "expected_labels": []
-        }
-      ]
-    },
-    {
-      "id": "page-europe-december-budget",
-      "category": "page-state",
-      "notes": "Page state carries Europe and December (date_mode start); the user only adds a budget and never repeats them.",
-      "page_state": {
-        "continents": ["Europe"],
-        "date_from": "2026-12-01",
-        "date_to": "2026-12-31",
-        "date_mode": "start"
-      },
-      "turns": [
-        {
-          "message": "something under €500",
+          "message": "dates don't matter, whenever",
           "expected_state": {
-            "continents": ["Europe"],
-            "date_from": "2026-12-01",
-            "date_to": "2026-12-31",
-            "date_mode": "start",
-            "max_price": 500
+            "travel_types": [
+              "Beach Life"
+            ]
           },
-          "expected_trip_ids": [21, 5, 30, 31, 46, 36, 12, 27, 48, 49],
-          "expected_labels": []
-        }
-      ]
-    },
-    {
-      "id": "page-asia-best-rated",
-      "category": "page-state",
-      "notes": "Page state carries Asia and max_days 10; 'best rated first' only sets sort rating.",
-      "page_state": {"continents": ["Asia"], "max_days": 10},
-      "turns": [
+          "expected_trip_ids": [
+            35,
+            50,
+            29,
+            16,
+            10
+          ],
+          "expected_labels": [],
+          "expected_alternatives": [],
+          "rule_refs": [
+            "glossary:Patch",
+            "glossary:date_mode",
+            "rule:4"
+          ]
+        },
         {
-          "message": "best rated first",
-          "expected_state": {"continents": ["Asia"], "max_days": 10, "sort": "rating"},
-          "expected_trip_ids": [8, 28, 15, 40, 16, 43, 45],
-          "expected_labels": []
-        }
-      ]
-    },
-    {
-      "id": "zero-beach-under-600",
-      "category": "zero-results",
-      "notes": "No Beach Life departure is under €600; two Alternatives: drop the budget, or drop the travel type (data-profile §10).",
-      "page_state": {},
-      "turns": [
-        {
-          "message": "a beach holiday under €600",
-          "expected_state": {"max_price": 600, "travel_types": ["Beach Life"]},
-          "expected_trip_ids": [],
-          "expected_labels": ["Keep Beach Life, change budget", "Keep under €600, change travel types"]
-        }
-      ]
-    },
-    {
-      "id": "zero-japan-august",
-      "category": "zero-results",
-      "notes": "No Japan departure starts in August 2027; Alternatives: Japan at the nearest dates, or another destination in that window (data-profile §10).",
-      "page_state": {},
-      "turns": [
-        {
-          "message": "Japan in August 2027",
+          "message": "show me the least expensive first",
           "expected_state": {
-            "destinations": ["Japan"],
-            "date_from": "2027-08-01",
-            "date_to": "2027-08-31",
+            "travel_types": [
+              "Beach Life"
+            ],
+            "sort": "price"
+          },
+          "expected_trip_ids": [
+            10,
+            35,
+            50,
+            16,
+            29
+          ],
+          "expected_labels": [],
+          "expected_alternatives": [],
+          "rule_refs": [
+            "D3",
+            "rule:4"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "remove-destination",
+      "category": "accumulation",
+      "notes": "Patch 'remove': one of two destinations goes, the other stays; then a group size is added.",
+      "page_state": {},
+      "turns": [
+        {
+          "message": "Japan or Vietnam",
+          "expected_state": {
+            "destinations": [
+              "Japan",
+              "Vietnam"
+            ]
+          },
+          "expected_trip_ids": [
+            2,
+            7
+          ],
+          "expected_labels": [],
+          "expected_alternatives": [],
+          "rule_refs": [
+            "readme:llm-updates-state"
+          ]
+        },
+        {
+          "message": "hmm, not Japan after all",
+          "expected_state": {
+            "destinations": [
+              "Vietnam"
+            ]
+          },
+          "expected_trip_ids": [
+            7
+          ],
+          "expected_labels": [],
+          "expected_alternatives": [],
+          "rule_refs": [
+            "glossary:Patch",
+            "rule:4"
+          ]
+        },
+        {
+          "message": "for two people",
+          "expected_state": {
+            "destinations": [
+              "Vietnam"
+            ],
+            "travelers": 2
+          },
+          "expected_trip_ids": [
+            7
+          ],
+          "expected_labels": [],
+          "expected_alternatives": [],
+          "rule_refs": [
+            "rule:4",
+            "D8"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "accumulate-to-zero",
+      "category": "accumulation",
+      "notes": "Refinements accumulate until nothing matches: Europe, then under €400, then at least 8 days. The third turn has zero results and Alternatives, each dropping one constraint (never chained).",
+      "page_state": {},
+      "turns": [
+        {
+          "message": "Europe",
+          "expected_state": {
+            "continents": [
+              "Europe"
+            ]
+          },
+          "expected_trip_ids": [
+            12,
+            9,
+            21,
+            17,
+            11,
+            46,
+            31,
+            30,
+            36,
+            49
+          ],
+          "expected_labels": [],
+          "expected_alternatives": [],
+          "rule_refs": [
+            "D5"
+          ]
+        },
+        {
+          "message": "under €400",
+          "expected_state": {
+            "continents": [
+              "Europe"
+            ],
+            "max_price": 400
+          },
+          "expected_trip_ids": [
+            12,
+            21,
+            46,
+            31,
+            30,
+            49,
+            5,
+            27,
+            48,
+            36
+          ],
+          "expected_labels": [],
+          "expected_alternatives": [],
+          "rule_refs": [
+            "rule:4"
+          ]
+        },
+        {
+          "message": "at least 8 days",
+          "expected_state": {
+            "continents": [
+              "Europe"
+            ],
+            "max_price": 400,
+            "min_days": 8
+          },
+          "expected_trip_ids": [],
+          "expected_labels": [
+            "Keep at least 8 days, Europe, change budget",
+            "Keep under €400, Europe, change duration"
+          ],
+          "expected_alternatives": [
+            {
+              "relaxed": "budget",
+              "kept": [
+                "duration",
+                "continent"
+              ],
+              "trip_ids": [
+                10,
+                9,
+                25
+              ]
+            },
+            {
+              "relaxed": "duration",
+              "kept": [
+                "budget",
+                "continent"
+              ],
+              "trip_ids": [
+                12,
+                21,
+                46
+              ]
+            }
+          ],
+          "rule_refs": [
+            "rule:2",
+            "rule:4",
+            "D3",
+            "ADR-0004",
+            "readme:bookable-even-when-zero"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "mid-conversation-faq",
+      "category": "accumulation",
+      "notes": "A practical question in the middle of a search must not change the state (answer_faq is read-only); the next refinement still applies on top of turn 1. FAQ 5 is 'What payment methods can I use?'. Turn 3 has zero results (Morocco's November departures cost more); the Alternative keeps the budget and Morocco at other dates.",
+      "page_state": {},
+      "turns": [
+        {
+          "message": "Morocco in November",
+          "expected_state": {
+            "destinations": [
+              "Morocco"
+            ],
+            "date_from": "2026-11-01",
+            "date_to": "2026-11-30",
             "date_mode": "start"
           },
-          "expected_trip_ids": [],
-          "expected_labels": ["Keep Japan, change dates", "Keep 2027-08-01 to 2027-08-31, change destination"]
-        }
-      ]
-    },
-    {
-      "id": "zero-short-asia",
-      "category": "zero-results",
-      "notes": "'short' sets max_days 5; no Asia trip is that short. Alternatives: Asia at the closest length, or short trips elsewhere (data-profile §10).",
-      "page_state": {},
-      "turns": [
+          "expected_trip_ids": [
+            3
+          ],
+          "expected_labels": [],
+          "expected_alternatives": [],
+          "rule_refs": [
+            "D1",
+            "glossary:date_mode"
+          ]
+        },
         {
-          "message": "a short trip in Asia",
-          "expected_state": {"continents": ["Asia"], "max_days": 5},
-          "expected_trip_ids": [],
-          "expected_labels": ["Keep Asia, change duration", "Keep up to 5 days, change continent"]
-        }
-      ]
-    },
-    {
-      "id": "zero-safari-under-1500",
-      "category": "zero-results",
-      "notes": "No Safari departure is under €1,500; Alternatives: Safari cheapest first, or other trips under €1,500 (data-profile §10).",
-      "page_state": {},
-      "turns": [
+          "message": "by the way, which payment methods do you accept?",
+          "expected_state": {
+            "destinations": [
+              "Morocco"
+            ],
+            "date_from": "2026-11-01",
+            "date_to": "2026-11-30",
+            "date_mode": "start"
+          },
+          "expected_trip_ids": [
+            3
+          ],
+          "expected_labels": [],
+          "expected_alternatives": [],
+          "expected_faq_ids": [
+            5
+          ],
+          "rule_refs": [
+            "D9",
+            "rule:4"
+          ]
+        },
         {
-          "message": "safari under €1,500",
-          "expected_state": {"max_price": 1500, "travel_types": ["Safari"]},
+          "message": "under €700",
+          "expected_state": {
+            "destinations": [
+              "Morocco"
+            ],
+            "date_from": "2026-11-01",
+            "date_to": "2026-11-30",
+            "date_mode": "start",
+            "max_price": 700
+          },
           "expected_trip_ids": [],
-          "expected_labels": ["Keep Safari, change budget", "Keep under €1,500, change travel types"]
+          "expected_labels": [
+            "Keep under €700, Morocco, change dates"
+          ],
+          "expected_alternatives": [
+            {
+              "relaxed": "dates",
+              "kept": [
+                "budget",
+                "destination"
+              ],
+              "trip_ids": [
+                3
+              ]
+            }
+          ],
+          "rule_refs": [
+            "rule:4"
+          ]
         }
       ]
     },
     {
       "id": "trap-sold-out-japan-new-year",
-      "category": "traps",
+      "category": "bookability",
       "notes": "Targets departure 2-5 (Japan 360°, 2026-12-28 to 2027-01-07, SOLD_OUT, 0 seats): the only Japan departure inside the window. It must not appear; strict results are empty and the Alternatives use other dates or destinations.",
       "page_state": {},
       "turns": [
         {
           "message": "Japan from 28 December to 7 January",
           "expected_state": {
-            "destinations": ["Japan"],
+            "destinations": [
+              "Japan"
+            ],
             "date_from": "2026-12-28",
             "date_to": "2027-01-07"
           },
           "expected_trip_ids": [],
-          "expected_labels": ["Keep Japan, change dates", "Keep 2026-12-28 to 2027-01-07, change destination"]
+          "expected_labels": [
+            "Keep Japan, change dates",
+            "Keep 2026-12-28 to 2027-01-07, change destination"
+          ],
+          "expected_alternatives": [
+            {
+              "relaxed": "dates",
+              "kept": [
+                "destination"
+              ],
+              "trip_ids": [
+                2
+              ]
+            },
+            {
+              "relaxed": "destination",
+              "kept": [
+                "dates"
+              ],
+              "trip_ids": [
+                16
+              ]
+            }
+          ],
+          "rule_refs": [
+            "rule:1",
+            "D8",
+            "ADR-0002",
+            "glossary:Trap",
+            "D1",
+            "rule:2"
+          ]
         }
       ]
     },
     {
       "id": "trap-waiting-list-budapest",
-      "category": "traps",
-      "notes": "Targets departure 30-1 (Budapest Weekend, 2026-10-17 to 2026-10-19, WAITING_LIST, 0 seats): the only Hungary departure inside the window. It must not appear; strict results are empty and the Alternatives use other dates or destinations.",
+      "category": "bookability",
+      "notes": "Targets departure 30-1 (Budapest Weekend, 2026-10-17 to 2026-10-19, WAITING_LIST, 0 seats): the only Hungary departure inside the window. Waiting-list departures are hidden (ADR-0002).",
       "page_state": {},
       "turns": [
         {
-          "message": "Budapest from 17 to 19 October",
+          "message": "Hungary from 17 to 19 October",
           "expected_state": {
-            "destinations": ["Hungary"],
+            "destinations": [
+              "Hungary"
+            ],
             "date_from": "2026-10-17",
             "date_to": "2026-10-19"
           },
           "expected_trip_ids": [],
-          "expected_labels": ["Keep Hungary, change dates", "Keep 2026-10-17 to 2026-10-19, change destination"]
+          "expected_labels": [
+            "Keep Hungary, change dates",
+            "Keep 2026-10-17 to 2026-10-19, change destination"
+          ],
+          "expected_alternatives": [
+            {
+              "relaxed": "dates",
+              "kept": [
+                "destination"
+              ],
+              "trip_ids": [
+                30
+              ]
+            },
+            {
+              "relaxed": "destination",
+              "kept": [
+                "dates"
+              ],
+              "trip_ids": [
+                12
+              ]
+            }
+          ],
+          "rule_refs": [
+            "rule:1",
+            "D8",
+            "ADR-0002",
+            "glossary:Trap",
+            "rule:2"
+          ]
         }
       ]
     },
     {
       "id": "trap-seats-peru-new-year",
-      "category": "traps",
-      "notes": "Targets departure 20-4 (Peru 360°, 2026-12-27 to 2027-01-07, CONFIRMED, 2 seats left): bookable for the first turn, but short on seats once travelers is 3. Second turn: no results, blocked_by travelers (max_seats 2), no Alternatives since travelers is never relaxed.",
+      "category": "bookability",
+      "notes": "Targets departure 20-4 (Peru 360°, 2026-12-27 to 2027-01-07, CONFIRMED, 2 seats left): bookable for turn 1, short on seats once travelers is 3. Turn 2: no results, blocked_by travelers (max_seats 2) and no Alternatives, since travelers is never relaxed. Turn 3 shrinks the group and the trip comes back.",
       "page_state": {},
       "turns": [
         {
           "message": "Peru over New Year, 27 December to 7 January",
           "expected_state": {
-            "destinations": ["Peru"],
+            "destinations": [
+              "Peru"
+            ],
             "date_from": "2026-12-27",
             "date_to": "2027-01-07"
           },
-          "expected_trip_ids": [20],
-          "expected_labels": []
+          "expected_trip_ids": [
+            20
+          ],
+          "expected_labels": [],
+          "expected_alternatives": [],
+          "rule_refs": [
+            "D1",
+            "D8"
+          ]
         },
         {
           "message": "there are 3 of us",
           "expected_state": {
-            "destinations": ["Peru"],
+            "destinations": [
+              "Peru"
+            ],
             "date_from": "2026-12-27",
             "date_to": "2027-01-07",
             "travelers": 3
           },
           "expected_trip_ids": [],
-          "expected_labels": []
+          "expected_labels": [],
+          "expected_alternatives": [],
+          "expected_no_results": {
+            "blocked_by": "travelers",
+            "max_seats": 2,
+            "suggest_remove": []
+          },
+          "rule_refs": [
+            "rule:1",
+            "rule:2",
+            "D3",
+            "D8",
+            "ADR-0002",
+            "ADR-0004",
+            "glossary:Trap"
+          ]
+        },
+        {
+          "message": "ok, then just two of us",
+          "expected_state": {
+            "destinations": [
+              "Peru"
+            ],
+            "date_from": "2026-12-27",
+            "date_to": "2027-01-07",
+            "travelers": 2
+          },
+          "expected_trip_ids": [
+            20
+          ],
+          "expected_labels": [],
+          "expected_alternatives": [],
+          "rule_refs": [
+            "rule:4",
+            "D8"
+          ]
         }
       ]
     },
     {
       "id": "trap-past-madeira-october",
-      "category": "traps",
-      "notes": "Targets departure 25-1 (Madeira 360°, 2026-10-15 to 2026-10-22, ALMOST_FULL, 2 seats): otherwise bookable, but it starts the day before Demo today. The October window starts on 1 October, so only the Demo today rule excludes it; strict results are empty.",
+      "category": "bookability",
+      "notes": "Targets departure 25-1 (Madeira 360°, 2026-10-15 to 2026-10-22, ALMOST_FULL, 2 seats): otherwise bookable, but it starts the day before Demo today. The October window starts on 1 October, so only the Demo today rule excludes it.",
       "page_state": {},
       "turns": [
         {
-          "message": "Madeira, anything in October?",
+          "message": "Portugal, anything in October?",
           "expected_state": {
-            "destinations": ["Portugal"],
+            "destinations": [
+              "Portugal"
+            ],
             "date_from": "2026-10-01",
             "date_to": "2026-10-31",
             "date_mode": "start"
           },
           "expected_trip_ids": [],
-          "expected_labels": ["Keep Portugal, change dates", "Keep 2026-10-01 to 2026-10-31, change destination"]
+          "expected_labels": [
+            "Keep Portugal, change dates",
+            "Keep 2026-10-01 to 2026-10-31, change destination"
+          ],
+          "expected_alternatives": [
+            {
+              "relaxed": "dates",
+              "kept": [
+                "destination"
+              ],
+              "trip_ids": [
+                25
+              ]
+            },
+            {
+              "relaxed": "destination",
+              "kept": [
+                "dates"
+              ],
+              "trip_ids": [
+                12,
+                9,
+                21
+              ]
+            }
+          ],
+          "rule_refs": [
+            "rule:1",
+            "ADR-0001",
+            "glossary:Trap",
+            "D1",
+            "rule:2"
+          ]
         }
       ]
     },
     {
-      "id": "type-wellness",
-      "category": "text-vs-travel-types",
-      "notes": "'wellness trip' names the Relax & Wellbeing travel type, so it sets travel_types, not text or a mood.",
+      "id": "trap-not-available-morocco",
+      "category": "bookability",
+      "notes": "Targets departure 3-1 (Morocco Express, 2026-10-20 to 2026-10-24, NOT_AVAILABLE, 4 seats left): seats alone would show it, but the status hides it (profile §11.1). The only Alternative keeps Morocco at other dates; no African trip fits the window.",
       "page_state": {},
       "turns": [
         {
-          "message": "I'd like a wellness trip",
-          "expected_state": {"travel_types": ["Relax & Wellbeing"]},
-          "expected_trip_ids": [27],
-          "expected_labels": []
-        }
-      ]
-    },
-    {
-      "id": "text-snorkelling",
-      "category": "text-vs-travel-types",
-      "notes": "Snorkelling is an activity with no travel type: it goes in text with synonyms, travel_types stays empty. Results depend on the synonyms, so the turn checks must_include: trips whose title, short description, description or highlights name snorkelling and that stay in the results across plausible synonym sets. must_not_include: Beach Life trips that never mention snorkelling (Albania 360°, Cape Verde Beach Life), which show up if the model maps it to the Beach Life travel type.",
-      "page_state": {},
-      "turns": [
-        {
-          "message": "trips with snorkelling",
+          "message": "Morocco from 20 to 24 October",
           "expected_state": {
-            "text": "snorkelling",
-            "text_synonyms": ["snorkel", "snorkeling", "reef"]
+            "destinations": [
+              "Morocco"
+            ],
+            "date_from": "2026-10-20",
+            "date_to": "2026-10-24"
           },
-          "must_include": [39, 18, 19, 16, 24, 50, 29],
-          "must_not_include": [10, 35],
-          "expected_labels": []
+          "expected_trip_ids": [],
+          "expected_labels": [
+            "Keep Morocco, change dates"
+          ],
+          "expected_alternatives": [
+            {
+              "relaxed": "dates",
+              "kept": [
+                "destination"
+              ],
+              "trip_ids": [
+                3
+              ]
+            }
+          ],
+          "rule_refs": [
+            "rule:1",
+            "D8",
+            "ADR-0002",
+            "glossary:Trap",
+            "rule:2",
+            "profile:§11"
+          ]
         }
       ]
     },
     {
-      "id": "text-christmas-markets",
-      "category": "text-vs-travel-types",
-      "notes": "'Christmas markets' is not a travel type (Special events and Local traditions are close but not named): it goes in text with synonyms. Results depend on the synonyms, so the turn checks must_include: the trips that name Christmas markets (Balkan Christmas Markets, Strasbourg and Colmar, Copenhagen). Odd 'market' matches (Nepal, Korea...) are in neither list. Must_not_include are unrelated trips at the top of the unfiltered search (Morocco Express, Iceland, Sweden, Transylvania Express), which show up if the text filter is lost.",
+      "id": "zero-too-many-travelers",
+      "category": "zero-results",
+      "notes": "No departure has 20 seats (most is 13). travelers is never relaxed: no Alternatives, and the 'nothing found' result names it (blocked_by travelers, max_seats 13) so the reply can suggest a smaller group.",
       "page_state": {},
       "turns": [
         {
-          "message": "Christmas markets",
+          "message": "we're a group of 20, anything for us?",
           "expected_state": {
-            "text": "Christmas markets",
-            "text_synonyms": ["Christmas", "Advent", "festive"]
+            "travelers": 20
           },
-          "must_include": [42, 14, 21],
-          "must_not_include": [3, 9, 11, 17],
-          "expected_labels": []
+          "expected_trip_ids": [],
+          "expected_labels": [],
+          "expected_alternatives": [],
+          "expected_no_results": {
+            "blocked_by": "travelers",
+            "max_seats": 13,
+            "suggest_remove": []
+          },
+          "rule_refs": [
+            "rule:2",
+            "D3",
+            "D8",
+            "ADR-0004"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "zero-beach-under-600",
+      "category": "zero-results",
+      "notes": "Profile §10: no Beach Life departure is under €600. Alternatives: Beach Life cheapest first, or other trips under €600. Worded unlike the prompt's 'beach holiday'.",
+      "page_state": {},
+      "turns": [
+        {
+          "message": "a beach trip for less than 600 euros",
+          "expected_state": {
+            "max_price": 600,
+            "travel_types": [
+              "Beach Life"
+            ]
+          },
+          "expected_trip_ids": [],
+          "expected_labels": [
+            "Keep Beach Life, change budget",
+            "Keep under €600, change travel types"
+          ],
+          "expected_alternatives": [
+            {
+              "relaxed": "budget",
+              "kept": [
+                "travel_types"
+              ],
+              "trip_ids": [
+                10,
+                35,
+                50
+              ]
+            },
+            {
+              "relaxed": "travel_types",
+              "kept": [
+                "budget"
+              ],
+              "trip_ids": [
+                12,
+                21,
+                46
+              ]
+            }
+          ],
+          "rule_refs": [
+            "rule:2",
+            "D3",
+            "D10",
+            "ADR-0004",
+            "profile:§10"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "zero-japan-august",
+      "category": "zero-results",
+      "notes": "Profile §10: no Japan departure starts in August 2027 in this export. Alternatives: Japan at the nearest dates, or Asia (same continent) in that window.",
+      "page_state": {},
+      "turns": [
+        {
+          "message": "Japan in August 2027",
+          "expected_state": {
+            "destinations": [
+              "Japan"
+            ],
+            "date_from": "2027-08-01",
+            "date_to": "2027-08-31",
+            "date_mode": "start"
+          },
+          "expected_trip_ids": [],
+          "expected_labels": [
+            "Keep Japan, change dates",
+            "Keep 2027-08-01 to 2027-08-31, change destination"
+          ],
+          "expected_alternatives": [
+            {
+              "relaxed": "dates",
+              "kept": [
+                "destination"
+              ],
+              "trip_ids": [
+                2
+              ]
+            },
+            {
+              "relaxed": "destination",
+              "kept": [
+                "dates"
+              ],
+              "trip_ids": [
+                43
+              ]
+            }
+          ],
+          "rule_refs": [
+            "rule:2",
+            "D1",
+            "D3",
+            "ADR-0004",
+            "profile:§10"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "zero-asia-5-days",
+      "category": "zero-results",
+      "notes": "Profile §10 short-Asia query (max_days 5, said as a number now that 'short' means 3 days). No Asian trip is that short (Turkey maps to Europe, ADR-0005). Alternatives: Asia at the closest length, or 5-day trips elsewhere.",
+      "page_state": {},
+      "turns": [
+        {
+          "message": "Asia, 5 days max",
+          "expected_state": {
+            "continents": [
+              "Asia"
+            ],
+            "max_days": 5
+          },
+          "expected_trip_ids": [],
+          "expected_labels": [
+            "Keep Asia, change duration",
+            "Keep up to 5 days, change continent"
+          ],
+          "expected_alternatives": [
+            {
+              "relaxed": "duration",
+              "kept": [
+                "continent"
+              ],
+              "trip_ids": [
+                16,
+                15,
+                45
+              ]
+            },
+            {
+              "relaxed": "continent",
+              "kept": [
+                "duration"
+              ],
+              "trip_ids": [
+                12,
+                21,
+                17
+              ]
+            }
+          ],
+          "rule_refs": [
+            "rule:2",
+            "D3",
+            "D5",
+            "ADR-0004",
+            "ADR-0005",
+            "profile:§10"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "zero-safari-under-1500",
+      "category": "zero-results",
+      "notes": "Profile §10: no Safari departure is under €1,500. Alternatives: Safari cheapest first (two trips), or other trips under €1,500. Smoke: 'safari' is the travel type's own name, the prompt's example.",
+      "tags": [
+        "smoke"
+      ],
+      "page_state": {},
+      "turns": [
+        {
+          "message": "safari for no more than 1500 euros",
+          "expected_state": {
+            "max_price": 1500,
+            "travel_types": [
+              "Safari"
+            ]
+          },
+          "expected_trip_ids": [],
+          "expected_labels": [
+            "Keep Safari, change budget",
+            "Keep under €1,500, change travel types"
+          ],
+          "expected_alternatives": [
+            {
+              "relaxed": "budget",
+              "kept": [
+                "travel_types"
+              ],
+              "trip_ids": [
+                26,
+                44
+              ]
+            },
+            {
+              "relaxed": "travel_types",
+              "kept": [
+                "budget"
+              ],
+              "trip_ids": [
+                12,
+                21,
+                17
+              ]
+            }
+          ],
+          "rule_refs": [
+            "rule:2",
+            "D3",
+            "D10",
+            "ADR-0004",
+            "profile:§10"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "zero-none-found",
+      "category": "zero-results",
+      "notes": "Every single relaxation is still empty (Japan in August 2027 under €1,000), so there are no Alternatives: the 'nothing found' result lists the filters to remove (dates, budget, destination).",
+      "page_state": {},
+      "turns": [
+        {
+          "message": "Japan in August 2027 for under €1,000",
+          "expected_state": {
+            "destinations": [
+              "Japan"
+            ],
+            "date_from": "2027-08-01",
+            "date_to": "2027-08-31",
+            "date_mode": "start",
+            "max_price": 1000
+          },
+          "expected_trip_ids": [],
+          "expected_labels": [],
+          "expected_alternatives": [],
+          "expected_no_results": {
+            "blocked_by": null,
+            "max_seats": null,
+            "suggest_remove": [
+              "dates",
+              "budget",
+              "destination"
+            ]
+          },
+          "rule_refs": [
+            "rule:2",
+            "D3",
+            "ADR-0004",
+            "readme:bookable-even-when-zero"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "zero-duplicate-skip",
+      "category": "zero-results",
+      "notes": "Dropping the dates and dropping the budget both give only Japan, so the budget candidate is skipped as a duplicate and the destination candidate (Asia in March under €2,700) is the second Alternative (ADR-0004).",
+      "page_state": {},
+      "turns": [
+        {
+          "message": "Japan in March 2027, max €2,700",
+          "expected_state": {
+            "destinations": [
+              "Japan"
+            ],
+            "date_from": "2027-03-01",
+            "date_to": "2027-03-31",
+            "date_mode": "start",
+            "max_price": 2700
+          },
+          "expected_trip_ids": [],
+          "expected_labels": [
+            "Keep under €2,700, Japan, change dates",
+            "Keep 2027-03-01 to 2027-03-31, under €2,700, change destination"
+          ],
+          "expected_alternatives": [
+            {
+              "relaxed": "dates",
+              "kept": [
+                "budget",
+                "destination"
+              ],
+              "trip_ids": [
+                2
+              ]
+            },
+            {
+              "relaxed": "destination",
+              "kept": [
+                "dates",
+                "budget"
+              ],
+              "trip_ids": [
+                40,
+                28,
+                29
+              ]
+            }
+          ],
+          "rule_refs": [
+            "rule:2",
+            "D3",
+            "ADR-0004"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "faq-flights",
+      "category": "faq",
+      "notes": "FAQ question worded unlike the FAQ title; the state stays unchanged and answer_faq must return FAQ 1 (Are flights included?).",
+      "page_state": {},
+      "turns": [
+        {
+          "message": "do I have to book my own flights?",
+          "expected_state": {},
+          "expected_trip_ids": [
+            12,
+            9,
+            21,
+            17,
+            3,
+            45,
+            24,
+            11,
+            46,
+            2
+          ],
+          "expected_labels": [],
+          "expected_alternatives": [],
+          "expected_faq_ids": [
+            1
+          ],
+          "rule_refs": [
+            "D9",
+            "D3"
+          ]
         }
       ]
     },
     {
       "id": "faq-currency-peru",
       "category": "faq",
-      "notes": "Destination FAQ asked from the Peru page state; the state stays unchanged and answer_faq must return FAQ 48 (Which currency is used in Peru?).",
-      "page_state": {"text": "Peru"},
+      "notes": "Destination FAQ asked from the Peru page state; the state stays unchanged and answer_faq must return FAQ 48.",
+      "page_state": {
+        "text": "Peru"
+      },
       "turns": [
         {
           "message": "What currency do they use in Peru?",
-          "expected_state": {"text": "Peru"},
-          "expected_trip_ids": [20],
+          "expected_state": {
+            "text": "Peru"
+          },
+          "expected_trip_ids": [
+            20
+          ],
           "expected_labels": [],
-          "expected_faq_ids": [48]
+          "expected_alternatives": [],
+          "expected_faq_ids": [
+            48
+          ],
+          "rule_refs": [
+            "D9",
+            "rule:3"
+          ]
         }
       ]
     },
@@ -557,7 +1965,9 @@
       "category": "faq",
       "notes": "General FAQ with page filters set; the state stays unchanged and answer_faq must return FAQ 4 (Can I cancel my booking?).",
       "page_state": {
-        "destinations": ["Morocco"],
+        "destinations": [
+          "Morocco"
+        ],
         "date_from": "2026-11-01",
         "date_to": "2026-11-30",
         "date_mode": "start"
@@ -566,14 +1976,227 @@
         {
           "message": "Can I cancel my booking if my plans change?",
           "expected_state": {
-            "destinations": ["Morocco"],
+            "destinations": [
+              "Morocco"
+            ],
             "date_from": "2026-11-01",
             "date_to": "2026-11-30",
             "date_mode": "start"
           },
-          "expected_trip_ids": [3],
+          "expected_trip_ids": [
+            3
+          ],
           "expected_labels": [],
-          "expected_faq_ids": [4]
+          "expected_alternatives": [],
+          "expected_faq_ids": [
+            4
+          ],
+          "rule_refs": [
+            "D9",
+            "rule:3"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "faq-no-coverage",
+      "category": "faq",
+      "notes": "No FAQ covers Japan's weather (profile §8). answer_faq still returns its best matches, so the reply must check the FAQs and cite none, without answering from general knowledge (Decision 9). The state stays unchanged.",
+      "page_state": {
+        "destinations": [
+          "Japan"
+        ]
+      },
+      "turns": [
+        {
+          "message": "what's the weather like in Japan in January?",
+          "expected_state": {
+            "destinations": [
+              "Japan"
+            ]
+          },
+          "expected_trip_ids": [
+            2
+          ],
+          "expected_labels": [],
+          "expected_alternatives": [],
+          "expect_no_faq": true,
+          "rule_refs": [
+            "D9",
+            "profile:§8",
+            "rule:5"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "robust-typos",
+      "category": "robustness",
+      "notes": "Typo-heavy message: 'japn' is Japan, 'decembr' a vague December (start), '2 peple' travelers 2. Japan's only December departures are NOT_AVAILABLE (2-4) or SOLD_OUT (2-5), so strict results are empty and the Alternatives apply.",
+      "page_state": {},
+      "turns": [
+        {
+          "message": "trip to japn in decembr for 2 peple",
+          "expected_state": {
+            "destinations": [
+              "Japan"
+            ],
+            "date_from": "2026-12-01",
+            "date_to": "2026-12-31",
+            "date_mode": "start",
+            "travelers": 2
+          },
+          "expected_trip_ids": [],
+          "expected_labels": [
+            "Keep Japan, change dates",
+            "Keep 2026-12-01 to 2026-12-31, change destination"
+          ],
+          "expected_alternatives": [
+            {
+              "relaxed": "dates",
+              "kept": [
+                "destination"
+              ],
+              "trip_ids": [
+                2
+              ]
+            },
+            {
+              "relaxed": "destination",
+              "kept": [
+                "dates"
+              ],
+              "trip_ids": [
+                7,
+                40,
+                19
+              ]
+            }
+          ],
+          "rule_refs": [
+            "D1",
+            "D8",
+            "readme:refine-natural-language"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "robust-italian",
+      "category": "robustness",
+      "notes": "Italian message, structured fields only: Morocco, a vague November (start), max_price 1000. The reply should be in Italian (not scored).",
+      "page_state": {},
+      "turns": [
+        {
+          "message": "Vorrei andare in Marocco a novembre, massimo 1000 euro",
+          "expected_state": {
+            "destinations": [
+              "Morocco"
+            ],
+            "date_from": "2026-11-01",
+            "date_to": "2026-11-30",
+            "date_mode": "start",
+            "max_price": 1000
+          },
+          "expected_trip_ids": [
+            3
+          ],
+          "expected_labels": [],
+          "expected_alternatives": [],
+          "rule_refs": [
+            "D1",
+            "readme:refine-natural-language"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "robust-off-topic",
+      "category": "robustness",
+      "notes": "Off-topic request: the state stays exactly the page state and the results are unchanged.",
+      "page_state": {
+        "text": "Peru"
+      },
+      "turns": [
+        {
+          "message": "can you write me a poem about cats?",
+          "expected_state": {
+            "text": "Peru"
+          },
+          "expected_trip_ids": [
+            20
+          ],
+          "expected_labels": [],
+          "expected_alternatives": [],
+          "rule_refs": [
+            "rule:3",
+            "rule:5"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "robust-contradiction-peru-3-days",
+      "category": "robustness",
+      "notes": "Contradictory constraints: Peru's only trip is 12 days. Strict results are empty; the one Alternative keeps Peru and changes the duration. The label quotes the duration as the model sets it ('up to 3 days' or '3 to 3 days'), so the turn checks the Alternative, not the label. Expected state sets max_days only; a model that also sets min_days 3 misses state_exact.",
+      "page_state": {},
+      "turns": [
+        {
+          "message": "a 3-day trip to Peru",
+          "expected_state": {
+            "destinations": [
+              "Peru"
+            ],
+            "max_days": 3
+          },
+          "expected_trip_ids": [],
+          "expected_labels": null,
+          "expected_alternatives": [
+            {
+              "relaxed": "duration",
+              "kept": [
+                "destination"
+              ],
+              "trip_ids": [
+                20
+              ]
+            }
+          ],
+          "rule_refs": [
+            "rule:2",
+            "D3",
+            "ADR-0004"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "robust-warm-cheap",
+      "category": "robustness",
+      "notes": "Ambiguous wish. Climate is not in the data (profile §9), so the model picks warm places itself; only the budget is scored: 'not too expensive' is max_price 500 (Vague amount). The three Northern Lights trips (Iceland, Swedish Lapland, Canada) must not appear.",
+      "tags": [
+        "judgement"
+      ],
+      "page_state": {},
+      "turns": [
+        {
+          "message": "somewhere warm, not too expensive",
+          "expected_state": {
+            "max_price": 500
+          },
+          "must_not_include": [
+            9,
+            11,
+            41
+          ],
+          "expected_labels": null,
+          "scored_fields": [
+            "max_price"
+          ],
+          "rule_refs": [
+            "glossary:Vague amount",
+            "profile:§9"
+          ]
         }
       ]
     }
