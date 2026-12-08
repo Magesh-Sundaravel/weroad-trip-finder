@@ -16,4 +16,6 @@ Dropped (17): `page-asia-best-rated`, `many-filters`, `long-weekend-europe`, `ph
 - "At least the expected tools": misses unneeded calls, which cost money and latency.
 
 ## Evidence
-No run on the 30-case set yet; numbers to be added with its Langfuse run name. Scores before and after the cut are not comparable.
+Run `claude-haiku-5-5-v9-a671e14-20261208T233305Z` (30 cases, 49 turns, v9, claude-haiku-5-5, effort low): `tool_match` 1.00 (both `get_trip_details` turns called `update_search_state` then `get_trip_details`), `state_exact` 1.00, `trip_recall` 1.00, `alternatives_exact` 1.00, `faq_match` 1.00, 0 leaks, p50 3.3 s / p95 5.6 s, $0.00087 per turn (total $0.0429; the 45-case set cost about $0.06). `ungrounded` 2, both scorer or wording issues, not invented trips: "19 European trips" read as a €19 price (regex fixed), and "also under €350" (a rounded threshold the model chose; true, since the three trips cost 299 to 339, but not a data value).
+
+Caveat: every quality score is 1.00, so this set can't show an improvement and will only catch large regressions. Scores before and after the cut are not comparable. The next step to get signal is harder cases, not more of the same.
