@@ -7,16 +7,6 @@ import streamlit as st
 from api_client import ApiClient, ApiError, SearchOut
 from config import get_settings
 
-PAGE_FIELDS = (
-    "text",
-    "date_from",
-    "date_to",
-    "date_mode",
-    "max_price",
-    "max_days",
-    "confirmed_only",
-)
-
 
 def page_fields() -> dict[str, Any]:
     """Read the sidebar widgets as the SearchState fields they own."""
