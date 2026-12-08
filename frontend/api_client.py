@@ -1,5 +1,6 @@
 """HTTP client for the backend. The only module that calls the API."""
 
+from datetime import date
 from typing import Any
 
 import httpx
@@ -12,6 +13,27 @@ class ApiError(Exception):
     """The backend call failed, timed out or returned an error status."""
 
 
+class RatingOut(BaseModel):
+    """A trip's average rating."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    value: float
+    count: int
+
+
+class DepartureOut(BaseModel):
+    """A returned bookable departure, as the backend sent it."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    start_date: date
+    end_date: date
+    price_eur: int
+    sales_status: str
+    seats_left: int
+
+
 class TripOut(BaseModel):
     """The fields of a returned trip that the page shows."""
 
@@ -19,6 +41,26 @@ class TripOut(BaseModel):
 
     title: str
     destination: str
+    number_of_days: int
+    rating: RatingOut | None = None
+    departures: list[DepartureOut]
+
+
+class AlternativeOut(BaseModel):
+    """A labelled zero-results option with real trips."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    label: str
+    results: list[TripOut]
+
+
+class NoResultsOut(BaseModel):
+    """Why nothing was found: the filters the user could remove."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    suggest_remove: list[str] = []
 
 
 class SearchOut(BaseModel):
@@ -28,6 +70,9 @@ class SearchOut(BaseModel):
         state: The searched SearchState, as a plain dict.
         results: Returned trips (up to 10).
         total_trips: Matching trips before the cut.
+        alternatives: Labelled options when strict search found nothing.
+        no_results: The removable filters when nothing at all was found.
+        suggestions: Clickable follow-ups.
     """
 
     model_config = ConfigDict(extra="ignore")
@@ -35,6 +80,9 @@ class SearchOut(BaseModel):
     state: dict[str, Any]
     results: list[TripOut]
     total_trips: int
+    alternatives: list[AlternativeOut] = []
+    no_results: NoResultsOut | None = None
+    suggestions: list[str] = []
 
 
 class ApiClient:

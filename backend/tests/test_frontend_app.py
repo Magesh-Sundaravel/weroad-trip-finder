@@ -4,10 +4,47 @@ from typing import Any
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from api_client import ApiError, SearchOut, TripOut
+from api_client import (
+    AlternativeOut,
+    ApiError,
+    DepartureOut,
+    NoResultsOut,
+    RatingOut,
+    SearchOut,
+    TripOut,
+)
 from config import REPO_ROOT
 
 APP = str(REPO_ROOT / "frontend" / "app.py")
+
+
+def trip(
+    title: str = "Japan Classic", departures: list[DepartureOut] | None = None
+) -> TripOut:
+    return TripOut(
+        title=title,
+        destination="Japan",
+        number_of_days=9,
+        rating=RatingOut(value=4.8, count=120),
+        departures=departures
+        if departures is not None
+        else [
+            DepartureOut(
+                start_date=date(2026, 11, 3),
+                end_date=date(2026, 11, 11),
+                price_eur=1900,
+                sales_status="CONFIRMED",
+                seats_left=8,
+            ),
+            DepartureOut(
+                start_date=date(2026, 12, 1),
+                end_date=date(2026, 12, 9),
+                price_eur=1650,
+                sales_status="ALMOST_FULL",
+                seats_left=3,
+            ),
+        ],
+    )
 
 
 class StubClient:
@@ -16,6 +53,11 @@ class StubClient:
     def __init__(self) -> None:
         self.calls: list[dict[str, Any]] = []
         self.fail = False
+        self.results = [trip()]
+        self.total = 12
+        self.alternatives: list[AlternativeOut] = []
+        self.no_results: NoResultsOut | None = None
+        self.suggestions: list[str] = []
 
     def search(self, state: dict[str, Any]) -> SearchOut:
         if self.fail:
@@ -23,8 +65,11 @@ class StubClient:
         self.calls.append(state)
         return SearchOut(
             state=state,
-            results=[TripOut(title="Japan Classic", destination="Japan")],
-            total_trips=12,
+            results=self.results,
+            total_trips=self.total,
+            alternatives=self.alternatives,
+            no_results=self.no_results,
+            suggestions=self.suggestions,
         )
 
 
@@ -106,3 +151,97 @@ def test_backend_failure_shows_an_error_and_keeps_the_state(
     assert app.error
     assert app.session_state["state"] == before
     assert any("Japan Classic" in m.value for m in app.markdown)
+
+
+def test_card_shows_trip_facts_and_lowest_returned_price(app: AppTest) -> None:
+    shown = " ".join(m.value for m in app.markdown)
+
+    assert "9 days" in shown
+    assert "4.8" in shown
+    assert "from €1650" in shown
+
+
+def test_departures_are_nested_with_dates_price_and_seats(app: AppTest) -> None:
+    shown = " ".join(m.value for m in app.markdown)
+
+    assert "2026-11-03" in shown
+    assert "2026-11-11" in shown
+    assert "€1900" in shown
+    assert "8 seats left" in shown
+
+
+def test_only_almost_full_departures_get_the_hurry_label(app: AppTest) -> None:
+    shown = " ".join(m.value for m in app.markdown)
+
+    assert shown.count("only 3 seats left") == 1
+    assert "only 8 seats left" not in shown
+
+
+def test_at_most_ten_trips_are_shown_with_the_total(
+    app: AppTest, stub: StubClient
+) -> None:
+    stub.results = [trip(f"Trip {i}") for i in range(10)]
+    stub.total = 25
+
+    app.text_input(key="text").set_value("x").run()
+
+    shown = " ".join(m.value for m in app.markdown)
+    assert "showing 10 of 25 trips" in shown
+
+
+def test_zero_results_show_the_no_match_prompt_and_its_button(
+    app: AppTest, stub: StubClient
+) -> None:
+    stub.results = []
+    stub.total = 0
+    stub.no_results = NoResultsOut(suggest_remove=["dates"])
+
+    app.text_input(key="text").set_value("nothing").run()
+
+    assert any("No exact match — ask the assistant" in m.value for m in app.markdown)
+    app.button(key="no_match").click().run()
+    assert app.session_state["pending_message"]
+
+
+def test_alternatives_show_their_label_and_real_trips(
+    app: AppTest, stub: StubClient
+) -> None:
+    stub.results = []
+    stub.total = 0
+    stub.alternatives = [
+        AlternativeOut(label="Keep budget, change dates", results=[trip("Peru Trek")])
+    ]
+    stub.no_results = NoResultsOut(suggest_remove=["dates"])
+
+    app.text_input(key="text").set_value("nothing").run()
+
+    shown = " ".join(m.value for m in app.markdown)
+    assert "Keep budget, change dates" in shown
+    assert "Peru Trek" in shown
+    assert "from €1650" in shown
+    assert "Try removing" not in shown
+
+
+def test_without_alternatives_the_removable_filters_are_named(
+    app: AppTest, stub: StubClient
+) -> None:
+    stub.results = []
+    stub.total = 0
+    stub.no_results = NoResultsOut(suggest_remove=["dates", "travel_types"])
+
+    app.text_input(key="text").set_value("nothing").run()
+
+    shown = " ".join(m.value for m in app.markdown)
+    assert "Try removing: dates, travel types" in shown
+
+
+def test_a_suggestion_button_sends_its_text(app: AppTest, stub: StubClient) -> None:
+    stub.results = []
+    stub.total = 0
+    stub.suggestions = ["Remove dates"]
+    stub.no_results = NoResultsOut(suggest_remove=["dates"])
+
+    app.text_input(key="text").set_value("nothing").run()
+    app.button(key="suggestion_0").click().run()
+
+    assert app.session_state["pending_message"] == "Remove dates"
