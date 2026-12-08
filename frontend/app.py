@@ -1,4 +1,4 @@
-"""Streamlit search page: one column with a search bar that can become the assistant input."""
+"""Streamlit search page: one column whose bar sends every message to the assistant."""
 
 from datetime import date
 from typing import Any
@@ -16,8 +16,6 @@ def page_fields() -> dict[str, Any]:
     """Read the widgets as the SearchState fields they own (the Page state)."""
     ss = st.session_state
     stored = ss.get("state", {})
-    # in assistant mode the bar is a message box; the search text stays as stored
-    text = stored.get("text") if ss.mode == "assistant" else ss.get("text")
     picked: tuple[date, ...] = tuple(ss.get("dates", ()))
     stored_dates = (stored.get("date_from"), stored.get("date_to"))
     if len(picked) == 2:
@@ -35,7 +33,7 @@ def page_fields() -> dict[str, Any]:
         mode = "start"
     date_from, date_to = dates
     return {
-        "text": text or None,
+        "text": stored.get("text"),
         "date_from": date_from,
         "date_to": date_to,
         "date_mode": mode,
@@ -56,23 +54,8 @@ def search(client: ApiClient, state: dict[str, Any]) -> SearchOut | None:
 
 
 def send_message(text: str) -> None:
-    """Park a message and enter assistant mode; `main` sends it to `/chat`."""
+    """Park a message; `main` sends it to `/chat`."""
     st.session_state.pending_message = text
-    st.session_state.mode = "assistant"
-
-
-def refine() -> None:
-    """Turn the bar into the assistant input; no backend call."""
-    st.session_state.mode = "assistant"
-
-
-def back() -> None:
-    """Turn the bar back into the search box, showing the stored search text; clear the conversation."""
-    st.session_state.mode = "normal"
-    st.session_state.history = []
-    st.session_state.badges = []
-    st.session_state.degraded = False
-    st.session_state.text = st.session_state.get("state", {}).get("text") or ""
 
 
 def request_search() -> None:
@@ -86,8 +69,7 @@ def entered() -> None:
 
 
 def show_state(state: dict[str, Any]) -> None:
-    """Set the widgets from `state`; call before they render."""
-    st.session_state.text = state.get("text") or ""
+    """Set the date and filter widgets from `state`; call before they render."""
     st.session_state.dates = tuple(
         date.fromisoformat(d)
         for d in (state.get("date_from"), state.get("date_to"))
@@ -98,13 +80,12 @@ def show_state(state: dict[str, Any]) -> None:
     st.session_state.continents = list(state.get("continents") or [])
 
 
-def chat(client: ApiClient, message: str, state: dict[str, Any] | None = None) -> bool:
-    """Send `message` to `/chat`; on success replace the state, results and history.
+def chat(client: ApiClient, message: str) -> bool:
+    """Send `message` to `/chat` with the stored state and the Page fields; on success replace the state, results and history.
 
     Args:
         client: The backend client.
         message: The user message.
-        state: The state to send; the stored state when omitted.
 
     Returns:
         True when the backend replied; on failure an error is shown, nothing changes.
@@ -113,7 +94,7 @@ def chat(client: ApiClient, message: str, state: dict[str, Any] | None = None) -
     before = st.session_state.get("state", {})
     with st.status("Understanding your search...") as status:
         try:
-            reply = client.chat(before if state is None else state, history, message)
+            reply = client.chat({**before, **page_fields()}, history, message)
         except ApiError as exc:
             status.update(label="Search failed", state="error")
             st.error(str(exc))
@@ -152,47 +133,28 @@ def main() -> None:
     if "client" not in ss:
         ss.client = ApiClient(get_settings().api_url)
     client = ss.client
-    ss.setdefault("mode", "normal")
 
     action = ss.pop("action", None)
     message = ss.pop("pending_message", None)
-    if action == "enter" and ss.mode == "assistant":
+    if action:
         message = (ss.get("message") or "").strip() or None
-    from_bar = action == "search" or (action == "enter" and ss.mode == "normal")
-    bar_text = (
-        (ss.get("text") or "").strip() if from_bar and ss.mode == "normal" else ""
-    )
-    stored = ss.get("state", {})
     if message:
         chat(client, message)
-    elif bar_text and bar_text != (stored.get("text") or ""):
-        # a new query goes to the LLM; it turns the words into the state
-        chat(client, bar_text, {**stored, **page_fields(), "text": None})
-    elif from_bar or "state" not in ss:
+    elif action == "search" or "state" not in ss:
         run_search(client)
 
     state = ss.get("state", {})
-    assistant = ss.mode == "assistant"
     bar, picker = st.columns([4, 3])
     with bar:
-        if assistant:
-            st.text_input(
-                "Message",
-                key="message",
-                placeholder="Tell me more: dates, budget, interests…",
-                label_visibility="collapsed",
-                on_change=entered,
-            )
-            if state.get("text"):
-                st.caption(f"Searching: {state['text']}")
-        else:
-            st.text_input(
-                "Search",
-                key="text",
-                placeholder="Where do you want to go?",
-                label_visibility="collapsed",
-                on_change=entered,
-            )
+        st.text_input(
+            "Message",
+            key="message",
+            placeholder="Where to? Tell me dates, budget, interests…",
+            label_visibility="collapsed",
+            on_change=entered,
+        )
+        if state.get("text"):
+            st.caption(f"Searching: {state['text']}")
     with picker:
         st.date_input(
             "Departure dates",
@@ -216,18 +178,11 @@ def main() -> None:
     st.button("Search", key="search", type="primary", on_click=request_search)
 
     response = ss.get("response")
-    if assistant:
-        st.button("Back to normal search", key="back", on_click=back)
-    elif response is not None and response.results:
-        st.button("Refine with AI", key="refine", on_click=refine)
     components.chat_history(
-        ss.get("history", []),
-        ss.get("badges", []),
-        ss.get("degraded", False),
-        assistant,
+        ss.get("history", []), ss.get("badges", []), ss.get("degraded", False)
     )
     if response is not None:
-        components.results(response, assistant, refine, send_message)
+        components.results(response, send_message)
 
 
 main()

@@ -120,12 +120,7 @@ def app(stub: StubClient) -> AppTest:
     return at
 
 
-def refine(app: AppTest) -> None:
-    app.button(key="refine").click().run()
-
-
 def send(app: AppTest, message: str) -> None:
-    refine(app)
     app.text_input(key="message").set_value(message).run()
 
 
@@ -154,7 +149,7 @@ def test_one_column_layout_has_the_bar_dates_filters_and_a_primary_search(
 ) -> None:
     assert not app.exception
     assert len(app.sidebar) == 0
-    assert app.text_input(key="text").value == ""
+    assert app.text_input(key="message").value == ""
     assert app.button(key="search").label == "Search"
     assert app.date_input(key="dates").value == ()
     assert app.number_input(key="max_price").value == 0
@@ -217,7 +212,7 @@ def test_search_button_sends_dates_and_filters_without_the_llm(
     assert not stub.chat_calls
 
 
-def test_a_new_query_in_the_bar_goes_to_the_llm_once(
+def test_a_message_in_the_bar_goes_to_the_llm_once_with_the_page_fields(
     app: AppTest, stub: StubClient
 ) -> None:
     stub.reply_state = {
@@ -229,25 +224,27 @@ def test_a_new_query_in_the_bar_goes_to_the_llm_once(
     }
     app.number_input(key="max_price").set_value(900)
 
-    app.text_input(key="text").set_value("a cooking trip in Italy 19-24 october").run()
+    app.text_input(key="message").set_value(
+        "a cooking trip in Italy 19-24 october"
+    ).run()
 
     assert len(stub.chat_calls) == 1 and len(stub.calls) == 1
     state, history, message = stub.chat_calls[0]
     assert message == "a cooking trip in Italy 19-24 october"
     assert state["text"] is None and state["max_price"] == 900
     assert history == []
-    assert app.text_input(key="text").value == "cooking"
+    assert app.text_input(key="message").value == ""
+    assert "Searching: cooking" in [c.value for c in app.caption]
     assert app.date_input(key="dates").value == (date(2026, 10, 19), date(2026, 10, 24))
-    assert app.session_state["mode"] == "normal"
     app.run()
     assert len(stub.chat_calls) == 1
 
 
-def test_search_with_the_stored_text_does_not_call_the_llm(
+def test_search_with_an_empty_bar_does_not_call_the_llm(
     app: AppTest, stub: StubClient
 ) -> None:
     stub.reply_state = {"text": "cooking", "date_mode": "fit"}
-    app.text_input(key="text").set_value("a cooking trip").run()
+    app.text_input(key="message").set_value("a cooking trip").run()
     app.number_input(key="max_price").set_value(900)
 
     app.button(key="search").click().run()
@@ -259,7 +256,7 @@ def test_search_with_the_stored_text_does_not_call_the_llm(
 def test_the_llm_search_shows_a_status_that_ends_complete(
     app: AppTest, stub: StubClient
 ) -> None:
-    app.text_input(key="text").set_value("beach").run()
+    app.text_input(key="message").set_value("beach").run()
 
     assert [s.label for s in app.status] == ["Search complete"]
     assert app.status[0].state == "complete"
@@ -269,7 +266,7 @@ def test_a_failed_llm_search_shows_the_status_as_error(
     app: AppTest, stub: StubClient
 ) -> None:
     stub.fail = True
-    app.text_input(key="text").set_value("beach").run()
+    app.text_input(key="message").set_value("beach").run()
 
     assert app.status[0].state == "error"
     assert [e.value for e in app.error] == ["backend down"]
@@ -396,7 +393,7 @@ def test_a_failed_search_shows_an_error_and_keeps_state_and_results(
     before = dict(app.session_state["state"])
     stub.fail = True
 
-    app.text_input(key="text").set_value("beach").run()
+    app.text_input(key="message").set_value("beach").run()
 
     assert app.error
     assert app.session_state["state"] == before
@@ -425,7 +422,7 @@ def test_trips_tab_card_shows_facts_and_a_departure_count_not_the_departures(
 def test_trips_are_three_per_row(app: AppTest, stub: StubClient) -> None:
     stub.results = [trip(f"Trip {i}") for i in range(4)]
 
-    app.text_input(key="text").set_value("x").run()
+    app.text_input(key="message").set_value("x").run()
 
     assert (
         sorted(len(c.children) for c in app.columns if len(c.children) == 1) == [1] * 6
@@ -445,7 +442,7 @@ def test_departures_tab_lists_departures_by_start_date_under_month_headings(
         ),
     ]
 
-    app.text_input(key="text").set_value("x").run()
+    app.text_input(key="message").set_value("x").run()
 
     tab = app.tabs[1]
     text = " ".join(m.value for m in tab.markdown)
@@ -508,13 +505,13 @@ def test_at_most_ten_trips_are_shown_with_the_total(
     stub.results = [trip(f"Trip {i}") for i in range(10)]
     stub.total = 25
 
-    app.text_input(key="text").set_value("x").run()
+    app.text_input(key="message").set_value("x").run()
 
     assert "showing 10 of 25 trips" in shown(app)
     assert "25 trips found" in shown(app)
 
 
-def test_zero_results_say_so_and_offer_refine_with_ai(
+def test_zero_results_say_so_and_offer_suggestions(
     app: AppTest, stub: StubClient
 ) -> None:
     no_match(stub)
@@ -527,7 +524,7 @@ def test_zero_results_say_so_and_offer_refine_with_ai(
 
     text = shown(app)
     assert "No exact match" in text
-    assert app.button(key="refine").label == "Refine with AI"
+    assert not [b for b in app.button if b.key == "refine"]
     assert [b.label for b in app.button if b.key.startswith("suggestion")] == [
         "Remove dates"
     ]
@@ -603,7 +600,6 @@ def test_clicking_an_alternative_shows_only_its_trips_and_switches_without_calls
     assert "Peru Trek" in shown(app) and "Tokyo Lights" not in shown(app)
     assert len(stub.calls) == calls and not stub.chat_calls
     assert app.session_state["state"] == state
-    assert app.session_state["mode"] == "normal"
 
 
 def test_a_new_search_resets_the_selected_alternative(
@@ -630,9 +626,7 @@ def test_without_suggestions_the_removable_filters_are_named(
     assert "Try removing: dates, travel types" in shown(app)
 
 
-def test_a_suggestion_sends_a_chat_message_in_assistant_mode(
-    app: AppTest, stub: StubClient
-) -> None:
+def test_a_suggestion_sends_a_chat_message(app: AppTest, stub: StubClient) -> None:
     no_match(stub)
     stub.suggestions = ["Remove dates"]
     filtered_search(app)
@@ -641,44 +635,15 @@ def test_a_suggestion_sends_a_chat_message_in_assistant_mode(
     app.button(key="suggestion_0").click().run()
 
     assert stub.chat_calls[0][2] == "Remove dates"
-    assert app.text_input(key="message").placeholder.startswith("Tell me more")
 
 
-def test_refine_with_ai_with_results_switches_the_bar_without_a_call(
+def test_the_bar_is_the_only_input_and_shows_the_search_text_caption(
     app: AppTest, stub: StubClient
 ) -> None:
-    assert "No exact match" not in shown(app)
-    assert not app.text_input(key="text").placeholder.startswith("Tell me more")
-
-    refine(app)
-
-    assert app.text_input(key="message").placeholder == (
-        "Tell me more: dates, budget, interests…"
-    )
-    assert len(stub.calls) == 1
-    assert not stub.chat_calls
-
-
-def test_refine_with_ai_from_zero_results_calls_nothing(
-    app: AppTest, stub: StubClient
-) -> None:
-    no_match(stub)
-    filtered_search(app)
-
-    refine(app)
-
-    assert not stub.chat_calls
-    assert len(stub.calls) == 2
-    assert app.text_input(key="message")
-
-
-def test_assistant_mode_shows_the_search_text_caption(
-    app: AppTest, stub: StubClient
-) -> None:
+    assert not [b for b in app.button if b.key in ("refine", "back")]
+    assert not app.get("text_input")[1:]
     stub.reply_state = {"text": "beach", "date_mode": "fit"}
-    app.text_input(key="text").set_value("beach").run()
-
-    refine(app)
+    app.text_input(key="message").set_value("beach").run()
 
     assert "Searching: beach" in [c.value for c in app.caption]
 
@@ -687,7 +652,7 @@ def test_the_first_message_sends_the_current_search_as_state(
     app: AppTest, stub: StubClient
 ) -> None:
     stub.reply_state = {"text": "beach", "max_price": 900, "date_mode": "fit"}
-    app.text_input(key="text").set_value("beach")
+    app.text_input(key="message").set_value("beach")
     app.number_input(key="max_price").set_value(900)
     app.button(key="search").click().run()
 
@@ -746,46 +711,23 @@ def test_cooking_class_then_dates_leaves_both_applied(
     assert app.date_input(key="dates").value == (date(2026, 10, 19), date(2026, 10, 24))
 
 
-def test_history_sits_in_an_expander_open_in_assistant_mode_and_gone_after_back(
+def test_history_sits_in_an_open_expander_and_survives_search(
     app: AppTest, stub: StubClient
 ) -> None:
     assert not app.expander
-    stub.reply_state = {"text": None, "date_mode": "fit"}
+    stub.reply_state = {"text": "beach", "date_mode": "fit"}
     send(app, "hello")
 
     assert app.expander[0].label == "Conversation (2 messages)"
     assert app.expander[0].proto.expanded is True
     assert [m.markdown[0].value for m in app.chat_message] == ["hello", "Sure."]
 
-    app.button(key="back").click().run()
-
-    assert not app.expander
-
-
-def test_history_survives_search_but_back_clears_it_with_badges_and_degraded(
-    app: AppTest, stub: StubClient
-) -> None:
-    stub.reply_state = {"text": "beach", "date_mode": "fit"}
-    send(app, "beach please")
     app.button(key="search").click().run()
-    assert app.expander[0].label == "Conversation (2 messages)"
-    app.session_state["degraded"] = True
-
-    app.button(key="back").click().run()
-
-    assert not app.expander
-    assert not badges(app)
-    assert app.session_state["degraded"] is False
-    assert app.text_input(key="text").value == "beach"
-    refine(app)
-    stub.reply_state = {"text": "beach", "date_mode": "fit"}
-    app.text_input(key="message").set_value("and?").run()
 
     assert app.expander[0].label == "Conversation (2 messages)"
-    assert stub.chat_calls[1][1] == []
 
 
-def test_search_in_assistant_mode_is_deterministic_and_keeps_the_mode(
+def test_search_after_a_message_is_deterministic(
     app: AppTest, stub: StubClient
 ) -> None:
     stub.reply_state = {"text": "beach", "date_mode": "fit"}
@@ -797,23 +739,6 @@ def test_search_in_assistant_mode_is_deterministic_and_keeps_the_mode(
     assert len(stub.chat_calls) == 1
     assert stub.calls[-1]["max_price"] == 900
     assert stub.calls[-1]["text"] == "beach"
-    assert app.text_input(key="message").placeholder.startswith("Tell me more")
-
-
-def test_back_to_normal_search_keeps_state_and_restores_the_bar_text(
-    app: AppTest, stub: StubClient
-) -> None:
-    stub.reply_state = {"text": "beach", "max_price": 900, "date_mode": "fit"}
-    send(app, "beach under 900")
-    calls = len(stub.calls)
-
-    app.button(key="back").click().run()
-
-    assert app.text_input(key="text").value == "beach"
-    assert app.number_input(key="max_price").value == 900
-    assert len(stub.calls) == calls
-    assert len(stub.chat_calls) == 1
-    assert not [c for c in app.caption if c.value.startswith("Searching")]
 
 
 def test_change_badges_are_readable_and_never_show_text_synonyms(

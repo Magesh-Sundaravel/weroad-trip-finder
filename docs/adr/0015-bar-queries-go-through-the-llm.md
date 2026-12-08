@@ -1,5 +1,7 @@
 # 0015. A new query in the search bar goes through the LLM
 
+Superseded by ADR-0016.
+
 ## Context
 The bar sent its text to the no-LLM `/search` as the literal `text`. A sentence such as "I want to a cooking trip in Italy from october 19 -24" became 12 text terms, with no stopword handling, and matched 46 to 50 of the 50 trips: words like "a", "to" and "in" hit almost every trip. Dates and destination were never extracted, so the user had to repeat them in the filters (rule 3 in spirit). The fast no-LLM call also gave no sign that the search had finished.
 
