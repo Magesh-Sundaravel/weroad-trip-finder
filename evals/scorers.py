@@ -350,7 +350,11 @@ def _mentions(message: str) -> tuple[list[int], list[tuple[int, int]]]:
 
 
 def ungrounded_mentions(
-    message: str, response: SearchResponse, catalog: Catalog, today: date
+    message: str,
+    response: SearchResponse,
+    catalog: Catalog,
+    today: date,
+    tool_calls: list[ToolCallTrace] = (),
 ) -> list[str]:
     """List the prices and dates in the reply that the turn's data doesn't hold (rule 5).
 
@@ -358,7 +362,9 @@ def ungrounded_mentions(
     bookable departure of a trip the response shows (in results or an
     Alternative), or the state's budget. A date (ISO, "24 October", "October
     24", "19-24 October", Italian month names) must be a start or end date of
-    such a departure, a date of the state's window, or Demo today; dates
+    such a departure, a date of the state's window, or Demo today; an amount
+    or date that a FAQ `answer_faq` returned this turn states is grounded too
+    ("1 EUR is 4 PEN" in a currency FAQ is not a trip price); dates
     without a year compare on month and day. Trip names are not parsed: the
     trips themselves come from code and the Leak check covers them.
 
@@ -367,6 +373,7 @@ def ungrounded_mentions(
         response: The turn's response.
         catalog: The source catalog.
         today: Demo today.
+        tool_calls: The turn's tool calls, for the FAQs `answer_faq` returned.
 
     Returns:
         The prices ("€1909") and dates ("12-03" as month-day) mentioned that
@@ -395,6 +402,12 @@ def ungrounded_mentions(
     dates = [today, *(x for d in departures for x in (d.start_date, d.end_date))]
     dates += [x for x in (state.date_from, state.date_to) if x is not None]
     days = {(x.month, x.day) for x in dates}
+    returned = {i for c in tool_calls if c.name == ANSWER_FAQ for i in c.faq_ids}
+    for faq in catalog.faqs:
+        if faq.id in returned:
+            faq_prices, faq_days = _mentions(f"{faq.title}\n{faq.body}")
+            prices |= set(faq_prices)
+            days |= set(faq_days)
     said_prices, said_days = _mentions(message)
     return [f"€{p}" for p in said_prices if p not in prices] + [
         f"{m:02d}-{d:02d}" for m, d in said_days if (m, d) not in days
@@ -402,7 +415,11 @@ def ungrounded_mentions(
 
 
 def ungrounded(
-    message: str, response: SearchResponse, catalog: Catalog, today: date
+    message: str,
+    response: SearchResponse,
+    catalog: Catalog,
+    today: date,
+    tool_calls: list[ToolCallTrace] = (),
 ) -> int:
     """Count the prices and dates in the reply that the data doesn't hold (rule 5).
 
@@ -411,11 +428,12 @@ def ungrounded(
         response: The turn's response.
         catalog: The source catalog.
         today: Demo today.
+        tool_calls: The turn's tool calls.
 
     Returns:
         The length of `ungrounded_mentions`.
     """
-    return len(ungrounded_mentions(message, response, catalog, today))
+    return len(ungrounded_mentions(message, response, catalog, today, tool_calls))
 
 
 def _is_leak(
@@ -576,7 +594,7 @@ def score_turn(
             else tool_match(turn.wanted_tools, tool_calls)
         ),
         leaks=leaks(response, catalog, today),
-        ungrounded=ungrounded(message, response, catalog, today),
+        ungrounded=ungrounded(message, response, catalog, today, tool_calls),
     )
 
 

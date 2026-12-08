@@ -134,7 +134,11 @@ async def run_case(
             )
             if scores.ungrounded:
                 mentions = ungrounded_mentions(
-                    result.response.message, result.response, agent.catalog, today
+                    result.response.message,
+                    result.response,
+                    agent.catalog,
+                    today,
+                    result.tool_calls,
                 )
                 logger.warning("%s turn %d ungrounded: %s", case.id, i, mentions)
             else:

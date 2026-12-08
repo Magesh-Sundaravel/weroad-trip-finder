@@ -3,7 +3,7 @@ from datetime import date, timedelta
 import pytest
 
 from agent.trace import ToolCallTrace
-from catalog import Catalog, Departure, SalesStatus, Trip, get_catalog
+from catalog import Catalog, Departure, Faq, SalesStatus, Trip, get_catalog
 from evals.cases import ExpectedAlternative, ExpectedNoResults, Turn
 from evals.scorers import (
     TurnScores,
@@ -655,6 +655,28 @@ def test_ungrounded_mentions_names_the_invented_price_and_date(
     assert ungrounded_mentions(
         "It starts on 3 March and costs €1,234.", response, catalog, TODAY
     ) == ["€1234", "03-03"]
+
+
+def test_ungrounded_accepts_an_amount_a_returned_faq_states(base_trip: Trip) -> None:
+    response, catalog = _setup(base_trip, _dep("x"))
+    faq = Faq(
+        id=48,
+        scope="destination",
+        destination="Peru",
+        title="Which currency is used in Peru?",
+        body="Typically: 1 EUR to 4 PEN.",
+        url="https://example.test/faq/48",
+    )
+    catalog = Catalog(trips=catalog.trips, faqs=(faq,))
+    message = "Roughly 1 EUR is 4 PEN."
+
+    assert ungrounded(message, response, catalog, TODAY) == 1
+    assert (
+        ungrounded(message, response, catalog, TODAY, [_call("answer_faq", [48])]) == 0
+    )
+    assert (
+        ungrounded(message, response, catalog, TODAY, [_call("answer_faq", [4])]) == 1
+    )
 
 
 def test_ungrounded_rejects_the_price_of_a_hidden_departure(base_trip: Trip) -> None:
