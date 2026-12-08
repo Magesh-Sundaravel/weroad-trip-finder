@@ -71,6 +71,17 @@ def test_default_prompt_version_is_v3() -> None:
     assert Settings(_env_file=None).prompt_version == "v3"
 
 
+def test_v4_prompt_makes_clear_the_only_unset_and_v3_does_not_say_so(
+    catalog: Catalog,
+) -> None:
+    v4 = render_system_prompt(catalog, "v4")
+
+    assert "is the only way to unset a field" in v4
+    assert "never takes null" in v4
+    assert "ONE Patch" in v4
+    assert "only way to unset" not in render_system_prompt(catalog, "v3")
+
+
 def test_recorded_v1_prompt_still_renders_without_regions(catalog: Catalog) -> None:
     prompt = render_system_prompt(catalog, "v1")
 

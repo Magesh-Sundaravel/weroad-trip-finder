@@ -32,12 +32,18 @@ class DepartureSummary(BaseModel):
 
 
 class TripSummary(BaseModel):
-    """A trip as the model sees it, with up to 3 matching departures."""
+    """A trip as the model sees it, with up to 3 matching departures.
+
+    Attributes:
+        price_from: Lowest price of ALL the trip's matching bookable
+            departures, not only the ones listed.
+    """
 
     id: int
     title: str
     destination: str
     days: int
+    price_from: int
     departures: list[DepartureSummary]
 
 
@@ -74,6 +80,7 @@ def _trip(hit: TripHit) -> TripSummary:
         title=hit.trip.title,
         destination=hit.trip.destination,
         days=hit.trip.number_of_days,
+        price_from=min(d.price_eur for d in hit.departures),
         departures=[
             DepartureSummary.from_departure(d)
             for d in hit.departures[:MAX_DEPARTURES_PER_TRIP]

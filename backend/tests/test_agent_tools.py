@@ -8,9 +8,10 @@ import pytest
 
 from agent.context import ToolOutcome, TurnContext
 from agent.tools import Tool, build_tools, run_tool
+from agent.tools.answer_faq import NO_COVERAGE
 from catalog import Catalog, load_catalog
 from config import Settings
-from search import SearchState
+from search import SearchState, search
 from tests.test_search import REAL_DATA, TODAY
 
 SNAPSHOTS = Path(__file__).parent / "snapshots"
@@ -75,7 +76,6 @@ def test_wire_schema_has_no_refs_titles_defaults_or_root_description(
         ({"clear": ["max_price"]}, lambda s: s.max_price is None),
         ({"set": {"max_physical": "LOW"}}, lambda s: s.max_physical == "LOW"),
         ({"set": {"moods": {"relax": "strong"}}}, lambda s: s.moods == {"relax": 60}),
-        ({"set": {"max_price": None}}, lambda s: s.max_price is None),
     ],
 )
 def test_update_search_state_valid_args(
@@ -118,6 +118,160 @@ def test_update_search_state_invalid_args_name_field_and_reason(
     assert "Traceback" not in outcome.content
     assert "instance of" not in outcome.content
     assert "None" not in outcome.content
+
+
+@pytest.mark.parametrize(
+    ("args", "field"),
+    [
+        ({"set": {"max_price": None}}, "max_price"),
+        ({"set": {"destinations": []}}, "destinations"),
+        ({"set": {"date_from": None}}, "date_from"),
+        ({"set": {"moods": {}}}, "moods"),
+    ],
+)
+def test_set_null_or_empty_is_rejected_and_points_to_clear(
+    tools: dict[str, Tool], catalog: Catalog, args: dict, field: str
+) -> None:
+    start = SearchState(destinations=["Japan"], max_price=2000)
+
+    outcome, ctx = _run(tools, catalog, "update_search_state", args, start)
+
+    assert outcome.is_error is True
+    assert f"set.{field} is" in outcome.content
+    assert f'use clear: {{"clear": ["{field}"]}}' in outcome.content
+    assert ctx.state == start
+
+
+def test_set_schema_does_not_offer_null(tools: dict[str, Tool]) -> None:
+    set_schema = tools["update_search_state"].param["input_schema"]["properties"]["set"]
+
+    assert '"null"' not in json.dumps(set_schema["properties"])
+    assert "use clear" in set_schema["description"]
+
+
+@pytest.mark.parametrize(
+    ("start", "args", "expected"),
+    [
+        (
+            SearchState(min_days=5),
+            {"set": {"max_days": 3}},
+            "min_days must not exceed max_days (5 > 3). Lower min_days or raise "
+            "max_days, or clear one of them.",
+        ),
+        (
+            SearchState(date_to="2026-12-01"),
+            {"set": {"date_from": "2026-12-10"}},
+            "date_from must not be after date_to (2026-12-10 > 2026-12-01). Move "
+            "date_from earlier or date_to later, or clear one of them.",
+        ),
+        (
+            SearchState(max_price=500),
+            {"set": {"min_price": 900}},
+            "min_price must not exceed max_price (900 > 500). Lower min_price or "
+            "raise max_price, or clear one of them.",
+        ),
+    ],
+    ids=["days", "dates", "prices"],
+)
+def test_contradictory_merged_state_error_gives_reason_and_fix(
+    tools: dict[str, Tool],
+    catalog: Catalog,
+    start: SearchState,
+    args: dict,
+    expected: str,
+) -> None:
+    outcome, ctx = _run(tools, catalog, "update_search_state", args, start)
+
+    assert outcome.is_error is True
+    assert outcome.content == f"Patch rejected; the state is unchanged. {expected}"
+    assert ctx.state == start
+
+
+def test_clear_unsets_a_field_and_resets_date_mode_with_both_dates(
+    tools: dict[str, Tool], catalog: Catalog
+) -> None:
+    start = SearchState(
+        max_price=900,
+        date_from="2026-12-01",
+        date_to="2026-12-31",
+        date_mode="start",
+    )
+
+    outcome, ctx = _run(
+        tools,
+        catalog,
+        "update_search_state",
+        {"clear": ["max_price", "date_from", "date_to"]},
+        start,
+    )
+
+    assert outcome.is_error is False
+    assert ctx.state == SearchState()
+
+
+def test_price_from_is_the_lowest_over_all_matching_departures_not_the_3_shown(
+    tools: dict[str, Tool], catalog: Catalog
+) -> None:
+    outcome, ctx = _run(tools, catalog, "update_search_state", {})
+    hits = {h.trip.id: h for h in search(ctx.state, catalog, TODAY).hits}
+    trips = json.loads(outcome.content)["results"]["trips"]
+
+    for trip in trips:
+        prices = [d.price_eur for d in hits[trip["id"]].departures]
+        assert trip["price_from"] == min(prices)
+        assert len(trip["departures"]) == min(3, len(prices))
+    # Trip 17: its cheapest departure is the 5th, beyond the 3 shown.
+    trip_17 = next(t for t in trips if t["id"] == 17)
+    assert trip_17["price_from"] < min(d["price_eur"] for d in trip_17["departures"])
+
+
+def test_get_trip_details_never_returns_a_non_bookable_departure(
+    tools: dict[str, Tool], catalog: Catalog
+) -> None:
+    for trip in catalog.trips:
+        outcome, _ = _run(tools, catalog, "get_trip_details", {"trip_id": trip.id})
+
+        for dep in json.loads(outcome.content)["departures"]:
+            assert dep["sales_status"] not in {
+                "SOLD_OUT",
+                "NOT_AVAILABLE",
+                "WAITING_LIST",
+            }
+            assert dep["seats_left"] > 0
+            assert dep["start_date"] >= TODAY.isoformat()
+
+
+def test_answer_faq_returns_the_no_coverage_text_when_nothing_matches(
+    tools: dict[str, Tool], catalog: Catalog
+) -> None:
+    outcome, _ = _run(
+        tools, catalog, "answer_faq", {"question": "Do you sell xylophones?"}
+    )
+
+    assert outcome.is_error is False
+    assert outcome.content == NO_COVERAGE
+    assert "don't answer from general knowledge" in outcome.content
+
+
+@pytest.mark.parametrize("name", TOOL_NAMES)
+def test_tool_description_says_when_to_use_and_when_not_to(
+    tools: dict[str, Tool], name: str
+) -> None:
+    description = tools[name].param["description"]
+
+    assert "Use when:" in description
+    assert "Don't use when:" in description
+
+
+def test_update_search_state_description_says_one_patch_and_empty_patch(
+    tools: dict[str, Tool],
+) -> None:
+    description = tools["update_search_state"].param["description"]
+
+    assert "ALL the changes" in description
+    assert "ONE Patch" in description
+    assert "search runs automatically" in description
+    assert "empty Patch {}" in description
 
 
 def test_update_search_state_error_lists_options_unquoted(

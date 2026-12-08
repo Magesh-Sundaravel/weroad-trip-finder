@@ -83,14 +83,26 @@ class SearchState(BaseModel):
     @model_validator(mode="after")
     def _check(self) -> Self:
         if self.date_from and self.date_to and self.date_from > self.date_to:
-            raise ValueError("date_from must not be after date_to")
+            raise ValueError(
+                f"date_from must not be after date_to ({self.date_from} > "
+                f"{self.date_to}). Move date_from earlier or date_to later, "
+                "or clear one of them."
+            )
         if None not in (self.min_days, self.max_days) and self.min_days > self.max_days:
-            raise ValueError("min_days must not exceed max_days")
+            raise ValueError(
+                f"min_days must not exceed max_days ({self.min_days} > "
+                f"{self.max_days}). Lower min_days or raise max_days, or clear "
+                "one of them."
+            )
         if (
             None not in (self.min_price, self.max_price)
             and self.min_price > self.max_price
         ):
-            raise ValueError("min_price must not exceed max_price")
+            raise ValueError(
+                f"min_price must not exceed max_price ({self.min_price} > "
+                f"{self.max_price}). Lower min_price or raise max_price, or "
+                "clear one of them."
+            )
         return self
 
     def check_against(self, catalog: Catalog) -> None:

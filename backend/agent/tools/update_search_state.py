@@ -48,24 +48,26 @@ def _build_args_model(catalog: Catalog) -> type[BaseModel]:
     class SetFields(BaseModel):
         model_config = ConfigDict(extra="forbid")
 
-        text: str | None = None
+        text: str | SkipJsonSchema[None] = None
         text_synonyms: list[str] | SkipJsonSchema[None] = None
         destinations: destination_list | SkipJsonSchema[None] = None
         continents: continent_list | SkipJsonSchema[None] = None
         travel_types: travel_type_list | SkipJsonSchema[None] = None
-        date_from: date | None = None
-        date_to: date | None = None
+        date_from: date | SkipJsonSchema[None] = None
+        date_to: date | SkipJsonSchema[None] = None
         date_mode: _literal(m.value for m in DateMode) = DateMode.FIT.value
-        min_days: int | None = None
-        max_days: int | None = None
-        min_price: int | None = None
-        max_price: int | None = None
-        travelers: int | None = None
-        age: StrictInt | None = None
-        max_physical: _literal(r.value for r in PhysicalRating) | None = None
-        confirmed_only: bool | None = None
-        private_room: bool | None = None
-        sort: _literal(s.value for s in Sort) | None = None
+        min_days: int | SkipJsonSchema[None] = None
+        max_days: int | SkipJsonSchema[None] = None
+        min_price: int | SkipJsonSchema[None] = None
+        max_price: int | SkipJsonSchema[None] = None
+        travelers: int | SkipJsonSchema[None] = None
+        age: StrictInt | SkipJsonSchema[None] = None
+        max_physical: (
+            _literal(r.value for r in PhysicalRating) | SkipJsonSchema[None]
+        ) = None
+        confirmed_only: bool | SkipJsonSchema[None] = None
+        private_room: bool | SkipJsonSchema[None] = None
+        sort: _literal(s.value for s in Sort) | SkipJsonSchema[None] = None
         moods: moods_model = Field(
             default_factory=moods_model,
             description="Mood → Mood level. Replaces all moods, so include "
@@ -81,18 +83,24 @@ def _build_args_model(catalog: Catalog) -> type[BaseModel]:
         travel_types: travel_type_list = Field(default_factory=list)
 
     class UpdateSearchStateArgs(BaseModel):
-        """Change the user's search with a Patch, then search. Use it whenever the
-        user's message changes what they are looking for. Returns the new state
+        """Change the user's search with a Patch, then search.
+
+        Use when: the user's message changes what they are looking for. Put ALL
+        the changes from the message in ONE Patch; the search runs automatically
+        after a valid Patch and its results come back in the tool result. An
+        empty Patch {} searches the current state again ("what have you got?").
+        Don't use when: the user asks a practical question (use answer_faq) or
+        about one trip's details (use get_trip_details). Returns the new state
         and a summary of the matching trips, or an error naming the problem and
-        the valid options (the state is then unchanged; fix the Patch and retry).
+        the fix (the state is then unchanged; fix the Patch and retry).
         """
 
         model_config = ConfigDict(extra="forbid")
 
         set: SetFields = Field(
             default_factory=SetFields,
-            description="Fields to replace. A list replaces the whole "
-            "list; null or [] unsets the field.",
+            description="Fields to replace with a value. A list replaces the "
+            "whole list. Never null or []: to unset a field use clear.",
         )
         add: ListFields = Field(
             default_factory=ListFields, description="Values to add to list fields."
@@ -102,7 +110,8 @@ def _build_args_model(catalog: Catalog) -> type[BaseModel]:
             description="Values to remove from list fields; each must be set.",
         )
         clear: list[_literal(sorted(SetFields.model_fields))] = Field(
-            default_factory=list, description="Fields to reset to unset."
+            default_factory=list,
+            description="The only way to unset a field: names of fields to reset.",
         )
 
     return UpdateSearchStateArgs
@@ -117,18 +126,11 @@ class StateUpdated(BaseModel):
 
 def _describe_errors(exc: ValidationError) -> str:
     return "; ".join(
-        f"{'.'.join(str(p) for p in e['loc']) or 'state'}: {e['msg']}"
+        f"{'.'.join(str(p) for p in e['loc'])}: {e['msg']}"
+        if e["loc"]
+        else e["msg"].removeprefix("Value error, ")
         for e in exc.errors()
     )
-
-
-def _check_still_list(op: str, field: str, value: Any) -> None:
-    """Reject add/remove on a list field that `set` replaced with a non-list."""
-    if not isinstance(value, list):
-        raise ValueError(
-            f"{op}.{field}: set.{field} made it {value!r}, not a list. "
-            f"Set {field} to a list, or don't set it in the same Patch."
-        )
 
 
 def apply_patch(
@@ -149,8 +151,17 @@ def apply_patch(
         ValueError: The merged state is invalid; the message names the
             problem and, where it applies, the valid options.
     """
-    # Only the fields the model sent: an explicit null means unset.
+    # Only the fields the model sent.
     set_values = patch.set.model_dump(mode="json", exclude_unset=True)
+    empty = [f for f, v in set_values.items() if v is None or v in ([], {})]
+    if empty:
+        raise ValueError(
+            "; ".join(
+                f"set.{f} is {'null' if set_values[f] is None else 'empty'}; "
+                f'to unset it use clear: {{"clear": ["{f}"]}}'
+                for f in empty
+            )
+        )
     add_values = patch.add.model_dump(mode="json", exclude_unset=True)
     remove_values = patch.remove.model_dump(mode="json", exclude_unset=True)
 
@@ -161,10 +172,8 @@ def apply_patch(
             for mood, level in set_values["moods"].items()
         }
     for field, items in add_values.items():
-        _check_still_list("add", field, merged[field])
         merged[field] = merged[field] + [v for v in items if v not in merged[field]]
     for field, items in remove_values.items():
-        _check_still_list("remove", field, merged[field])
         missing = [str(v) for v in items if v not in merged[field]]
         if missing:
             raise ValueError(

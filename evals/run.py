@@ -172,6 +172,7 @@ def summarize(
     expected_case_ids: list[str],
     latencies_s: list[float] | None = None,
     total_cost_usd: float | None = None,
+    total_tokens: int | None = None,
 ) -> tuple[str, int]:
     """Compare a run with the targets and decide its exit code.
 
@@ -181,6 +182,8 @@ def summarize(
         expected_case_ids: Every case the run selected.
         latencies_s: Per-turn latencies read back from Langfuse, or None.
         total_cost_usd: Run cost read back from Langfuse, or None.
+        total_tokens: Input (cached or not) plus output tokens of the run's
+            generations, read back from Langfuse, or None.
 
     Returns:
         The summary text and the exit code: 2 invalid (an API error or a case
@@ -249,6 +252,13 @@ def summarize(
         )
     else:
         lines.append("  cost per turn         n/a (not read back from Langfuse)")
+    if total_tokens is not None and turns:
+        lines.append(
+            f"  tokens per turn       {total_tokens / len(turns):.0f}"
+            f"  (total {total_tokens})"
+        )
+    else:
+        lines.append("  tokens per turn       n/a (not read back from Langfuse)")
     if api_errors or missing:
         reasons = []
         if api_errors:
@@ -332,11 +342,12 @@ def _read_back(
     turns: int,
     generations: int,
     since: datetime,
-) -> tuple[list[float], float] | None:
-    """Read per-turn latency and total cost from Langfuse, waiting for ingestion.
+) -> tuple[list[float], float, int] | None:
+    """Read per-turn latency, total cost and tokens from Langfuse (waits for ingestion).
 
     Returns:
-        `chat-turn` latencies in seconds and the summed generation cost, or
+        `chat-turn` latencies in seconds, the summed generation cost and the
+        summed generation tokens (input, cached input and output), or
         None if Langfuse hasn't ingested every turn and generation in time.
     """
     deadline = time.monotonic() + READ_BACK_DEADLINE_S
@@ -355,7 +366,13 @@ def _read_back(
         ]
         if len(spans) >= turns and len(gens) >= generations:
             latencies = [(o.end_time - o.start_time).total_seconds() for o in spans]
-            return latencies, sum(o.total_cost or 0.0 for o in gens)
+            tokens = sum(
+                n
+                for o in gens
+                for key, n in (o.usage_details or {}).items()
+                if key != "total"
+            )
+            return latencies, sum(o.total_cost or 0.0 for o in gens), tokens
         if time.monotonic() > deadline:
             logger.warning(
                 "Langfuse read-back timed out: %d/%d turns, %d/%d generations",
@@ -449,6 +466,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         [c.id for c in selected],
         latencies_s=read[0] if read else None,
         total_cost_usd=read[1] if read else None,
+        total_tokens=read[2] if read else None,
     )
     logger.info("%s\nLangfuse: %s", text, result.experiment_url)
     return code

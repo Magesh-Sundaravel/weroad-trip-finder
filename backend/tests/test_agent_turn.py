@@ -143,7 +143,14 @@ def test_tool_result_summarizes_the_search(agent: Agent) -> None:
     assert summary["total_trips"] >= 1
     assert summary["total_departures"] >= len(summary["trips"])
     first = summary["trips"][0]
-    assert set(first) == {"id", "title", "destination", "days", "departures"}
+    assert set(first) == {
+        "id",
+        "title",
+        "destination",
+        "days",
+        "price_from",
+        "departures",
+    }
     assert first["destination"] == "Japan"
     assert 1 <= len(first["departures"]) <= 3
     assert summary["alternatives"] == []
@@ -376,11 +383,11 @@ def test_invalid_operation_is_a_tool_error_and_keeps_the_state(
     "patch",
     [
         {"set": {"destinations": None}, "add": {"destinations": ["Vietnam"]}},
-        {"set": {"destinations": None}, "remove": {"destinations": ["Japan"]}},
+        {"set": {"destinations": []}},
     ],
-    ids=["add-after-null", "remove-after-null"],
+    ids=["null-with-add", "empty-list"],
 )
-def test_list_op_on_a_field_nulled_by_set_is_a_tool_error(
+def test_set_null_or_empty_is_a_tool_error_pointing_to_clear(
     agent: Agent, patch: dict[str, Any]
 ) -> None:
     start = SearchState(destinations=["Japan"], max_price=2000)
@@ -389,7 +396,7 @@ def test_list_op_on_a_field_nulled_by_set_is_a_tool_error(
 
     assert result["is_error"] is True
     assert "state is unchanged" in result["content"]
-    assert "destinations" in result["content"]
+    assert 'use clear: {"clear": ["destinations"]}' in result["content"]
     assert response.state == start
 
 

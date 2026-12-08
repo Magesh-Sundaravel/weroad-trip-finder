@@ -1,6 +1,6 @@
 {
   "name": "get_trip_details",
-  "description": "Get one trip's description, itinerary highlights, moods, rating and all its bookable departures. Use it when the user asks about a specific trip from the results (itinerary, what it includes, other dates). It does not change the search or the results shown.",
+  "description": "Get one trip's description, itinerary highlights, moods, rating and all its bookable departures. Use when: the user asks about one specific trip from the results (its itinerary, what it includes, other dates). Don't use when: the user wants to find or filter trips (use update_search_state) or asks a practical question (use answer_faq). It does not search and does not change the results shown.",
   "strict": true,
   "input_schema": {
     "additionalProperties": false,

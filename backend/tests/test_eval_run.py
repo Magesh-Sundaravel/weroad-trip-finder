@@ -197,3 +197,13 @@ def test_summary_shows_violations_order_and_faq_scores() -> None:
     assert "trip_violations            2  target 0      MISSED" in summary
     assert "trip_order              0.00" in summary
     assert "faq_match                n/a" in summary
+
+
+def test_summary_shows_tokens_per_turn_when_read_back() -> None:
+    outcomes = {"a": [_outcome(), _outcome()]}
+
+    summary, _ = summarize("run", outcomes, ["a"], [1.0, 2.0], 0.002, 5000)
+    unread, _ = summarize("run", outcomes, ["a"], [1.0, 2.0], 0.002)
+
+    assert "tokens per turn       2500" in summary
+    assert "tokens per turn       n/a (not read back from Langfuse)" in unread
