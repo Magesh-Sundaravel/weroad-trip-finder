@@ -67,8 +67,8 @@ def test_prompt_maps_latin_america_to_its_destinations(catalog: Catalog) -> None
     ) in prompt
 
 
-def test_default_prompt_version_is_v8() -> None:
-    assert Settings(_env_file=None).prompt_version == "v8"
+def test_default_prompt_version_is_v9() -> None:
+    assert Settings(_env_file=None).prompt_version == "v9"
 
 
 def test_v4_prompt_makes_clear_the_only_unset_and_v3_does_not_say_so(
@@ -180,3 +180,12 @@ def test_v8_prompt_limits_empty_results_to_dates_then_destination(
     assert "drop the dates, then drop the destination" in v8
     assert "still no trips even without the dates" in v8
     assert "$" not in v8
+
+
+def test_v9_prompt_keeps_a_month_named_alone_whole(catalog: Catalog) -> None:
+    v8 = render_system_prompt(catalog, "v8")
+    v9 = render_system_prompt(catalog, "v9")
+
+    assert "never move the start to Demo today" in v9
+    assert "never move the start to Demo today" not in v8
+    assert "$" not in v9

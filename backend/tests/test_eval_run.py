@@ -107,7 +107,6 @@ def test_subset_selects_by_category_and_case_id() -> None:
         "cooking-then-dates",
         "faq-flights",
         "faq-currency-peru",
-        "faq-cancel-booking",
         "faq-no-coverage",
     ]
 

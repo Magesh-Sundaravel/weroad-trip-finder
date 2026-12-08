@@ -7,6 +7,7 @@ Nothing is written to the repo.
 """
 
 import argparse
+import hashlib
 import logging
 import math
 import subprocess
@@ -35,8 +36,8 @@ from langfuse.api import DatasetItem, NotFoundError
 from observability.tracing import build_langfuse
 from pydantic import BaseModel
 
-from evals.cases import Case, load_cases
-from evals.scorers import TurnScores, aggregate, score_turn
+from evals.cases import CASES_PATH, Case, load_cases
+from evals.scorers import TurnScores, aggregate, score_turn, ungrounded_mentions
 
 logger = logging.getLogger(__name__)
 
@@ -131,8 +132,17 @@ async def run_case(
                 catalog=agent.catalog,
                 today=today,
             )
+            if scores.ungrounded:
+                mentions = ungrounded_mentions(
+                    result.response.message, result.response, agent.catalog, today
+                )
+                logger.warning("%s turn %d ungrounded: %s", case.id, i, mentions)
+            else:
+                mentions = []
             if span is not None:
-                span.update(output=scores.model_dump())
+                span.update(
+                    output=scores.model_dump() | {"ungrounded_mentions": mentions}
+                )
                 for name, value in scores.model_dump(exclude_none=True).items():
                     span.score(name=name, value=value)
         outcomes.append(
@@ -221,6 +231,7 @@ def summarize(
             "no_results_explained",
             "trip_order",
             "faq_match",
+            "tool_match",
         ):
             value = getattr(agg, name)
             lines.append(
@@ -419,6 +430,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         "effort": settings.llm_effort,
         "prompt_version": settings.prompt_version,
         "subset": ",".join(args.subset) or "all",
+        "cases": f"{len(selected)}/{len(cases)}",
+        "cases_hash": hashlib.sha1(CASES_PATH.read_bytes()).hexdigest()[:8],
         "trace_source": settings.trace_source,
     }
     items = _sync_dataset(lf, cases)

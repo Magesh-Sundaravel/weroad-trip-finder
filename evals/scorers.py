@@ -23,14 +23,22 @@ _UNSCORED = {"text_synonyms"}
 _DEFAULT = SearchState()
 
 
+def _singular(word: str) -> str:
+    """Drop a plural "s" so "markets" and "market" compare equal (not "ss")."""
+    if len(word) > 3 and word.endswith("s") and not word.endswith("ss"):
+        return word[:-1]
+    return word
+
+
 def _norm(state: SearchState, field: str) -> object:
     """Return a field's value in its comparable form.
 
-    Lists compare as sets, `text` as a case-insensitive token set; the rest as is.
+    Lists compare as sets, `text` as a case-insensitive token set ignoring a
+    plural "s"; the rest as is.
     """
     value = getattr(state, field)
     if field == "text":
-        return frozenset((value or "").lower().split())
+        return frozenset(_singular(w) for w in (value or "").lower().split())
     if isinstance(value, list):
         return frozenset(value)
     return value
@@ -166,6 +174,22 @@ def faq_no_coverage(
     """
     called = any(c.name == ANSWER_FAQ and not c.is_error for c in tool_calls)
     return int(called and not any(f.url in message for f in catalog.faqs))
+
+
+def tool_match(expected_tools: set[str], tool_calls: list[ToolCallTrace]) -> int:
+    """Score 1 when the model called exactly the expected tools in the turn.
+
+    A set comparison: order and repeats don't matter, so a retry after a
+    rejected Patch still passes. A missing tool or an extra one scores 0.
+
+    Args:
+        expected_tools: The tool names the turn must call; may be empty.
+        tool_calls: The turn's tool calls.
+
+    Returns:
+        1 or 0.
+    """
+    return int(expected_tools == {c.name for c in tool_calls})
 
 
 def alternatives_match(expected_labels: list[str], actual_labels: list[str]) -> int:
@@ -325,10 +349,10 @@ def _mentions(message: str) -> tuple[list[int], list[tuple[int, int]]]:
     return prices, days
 
 
-def ungrounded(
+def ungrounded_mentions(
     message: str, response: SearchResponse, catalog: Catalog, today: date
-) -> int:
-    """Count prices and dates in the reply that the turn's data doesn't hold (rule 5).
+) -> list[str]:
+    """List the prices and dates in the reply that the turn's data doesn't hold (rule 5).
 
     Code only, no LLM. A euro amount must be a price or pre-discount price of a
     bookable departure of a trip the response shows (in results or an
@@ -345,7 +369,8 @@ def ungrounded(
         today: Demo today.
 
     Returns:
-        The number of prices and dates mentioned that aren't in the data.
+        The prices ("€1909") and dates ("12-03" as month-day) mentioned that
+        aren't in the data.
     """
     shown = {t.id for t in response.results} | {
         t.id for a in response.alternatives for t in a.results
@@ -371,9 +396,26 @@ def ungrounded(
     dates += [x for x in (state.date_from, state.date_to) if x is not None]
     days = {(x.month, x.day) for x in dates}
     said_prices, said_days = _mentions(message)
-    return sum(p not in prices for p in said_prices) + sum(
-        d not in days for d in said_days
-    )
+    return [f"€{p}" for p in said_prices if p not in prices] + [
+        f"{m:02d}-{d:02d}" for m, d in said_days if (m, d) not in days
+    ]
+
+
+def ungrounded(
+    message: str, response: SearchResponse, catalog: Catalog, today: date
+) -> int:
+    """Count the prices and dates in the reply that the data doesn't hold (rule 5).
+
+    Args:
+        message: The model's reply.
+        response: The turn's response.
+        catalog: The source catalog.
+        today: Demo today.
+
+    Returns:
+        The length of `ungrounded_mentions`.
+    """
+    return len(ungrounded_mentions(message, response, catalog, today))
 
 
 def _is_leak(
@@ -436,6 +478,8 @@ class TurnScores(BaseModel):
             shows; None for `judgement` turns; mean over a run.
         no_results_match: 0/1 on the "nothing found" result; None for
             `judgement` turns; mean over a run.
+        tool_match: 0/1 on the set of tools called, for turns that check
+            tools (all but `check_tools: false`); mean over a run.
         faq_match: 0/1 for turns with `expected_faq_ids` or `expect_no_faq`,
             else None; mean over a run.
         no_results_explained: 0/1 for turns with `expected_no_results`: the
@@ -456,6 +500,7 @@ class TurnScores(BaseModel):
     no_results_match: float | None = None
     no_results_explained: float | None = None
     faq_match: float | None = None
+    tool_match: float | None = None
     leaks: int
     ungrounded: int
 
@@ -525,6 +570,11 @@ def score_turn(
         ),
         no_results_explained=no_results_explained(message, turn.expected_no_results),
         faq_match=faq,
+        tool_match=(
+            None
+            if turn.wanted_tools is None
+            else tool_match(turn.wanted_tools, tool_calls)
+        ),
         leaks=leaks(response, catalog, today),
         ungrounded=ungrounded(message, response, catalog, today),
     )
@@ -556,6 +606,7 @@ def aggregate(turns: list[TurnScores]) -> TurnScores:
         no_results_match=_mean([t.no_results_match for t in turns]),
         no_results_explained=_mean([t.no_results_explained for t in turns]),
         faq_match=_mean([t.faq_match for t in turns]),
+        tool_match=_mean([t.tool_match for t in turns]),
         leaks=sum(t.leaks for t in turns),
         ungrounded=sum(t.ungrounded for t in turns),
     )
