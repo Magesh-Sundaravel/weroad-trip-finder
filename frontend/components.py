@@ -46,13 +46,15 @@ def chat_panel(
 
 def departure_line(departure: DepartureOut) -> str:
     """Return one departure as a line: dates, price, seats."""
-    line = (
-        f"{departure.start_date.isoformat()} to {departure.end_date.isoformat()}"
-        f" - €{departure.price_eur} - {departure.seats_left} seats left"
+    seats = (
+        f"only {departure.seats_left} seats left"
+        if departure.sales_status == "ALMOST_FULL"
+        else f"{departure.seats_left} seats left"
     )
-    if departure.sales_status == "ALMOST_FULL":
-        line += f" (only {departure.seats_left} seats left)"
-    return line
+    return (
+        f"{departure.start_date.isoformat()} to {departure.end_date.isoformat()}"
+        f" - €{departure.price_eur} - {seats}"
+    )
 
 
 def trip_card(trip: TripOut) -> None:
@@ -79,17 +81,17 @@ def results(response: SearchOut, send_message: Callable[[str], None]) -> None:
             on_click=send_message,
             args=(NO_MATCH_MESSAGE,),
         )
-        for alternative in response.alternatives:
-            st.markdown(f"### {alternative.label}")
-            for trip in alternative.results:
-                trip_card(trip)
-        if not response.alternatives and response.no_results is not None:
+        alternatives = {a.label: a for a in response.alternatives}
+        for i, text in enumerate(response.suggestions):
+            st.button(text, key=f"suggestion_{i}", on_click=send_message, args=(text,))
+            if text in alternatives:
+                for trip in alternatives[text].results:
+                    trip_card(trip)
+        if not response.suggestions and response.no_results is not None:
             removable = ", ".join(
                 f.replace("_", " ") for f in response.no_results.suggest_remove
             )
             st.markdown(f"Try removing: {removable}")
-        for i, text in enumerate(response.suggestions):
-            st.button(text, key=f"suggestion_{i}", on_click=send_message, args=(text,))
         return
     for trip in response.results[:10]:
         trip_card(trip)

@@ -191,12 +191,14 @@ def test_departures_are_nested_with_dates_price_and_seats(app: AppTest) -> None:
     assert "2026-11-11" in shown
     assert "€1900" in shown
     assert "8 seats left" in shown
+    assert "(only" not in shown
 
 
 def test_only_almost_full_departures_get_the_hurry_label(app: AppTest) -> None:
     shown = " ".join(m.value for m in app.markdown)
 
     assert shown.count("only 3 seats left") == 1
+    assert "3 seats left (only" not in shown
     assert "only 8 seats left" not in shown
 
 
@@ -234,12 +236,16 @@ def test_alternatives_show_their_label_and_real_trips(
     stub.alternatives = [
         AlternativeOut(label="Keep budget, change dates", results=[trip("Peru Trek")])
     ]
+    stub.suggestions = ["Keep budget, change dates", "Remove dates"]
     stub.no_results = NoResultsOut(suggest_remove=["dates"])
 
     app.text_input(key="text").set_value("nothing").run()
 
     shown = " ".join(m.value for m in app.markdown)
-    assert "Keep budget, change dates" in shown
+    labels = [m.value.lstrip("# ") for m in app.markdown] + [
+        b.label for b in app.button
+    ]
+    assert labels.count("Keep budget, change dates") == 1
     assert "Peru Trek" in shown
     assert "from €1650" in shown
     assert "Try removing" not in shown
@@ -250,12 +256,17 @@ def test_without_alternatives_the_removable_filters_are_named(
 ) -> None:
     stub.results = []
     stub.total = 0
+    stub.suggestions = ["Remove dates", "Remove travel types"]
     stub.no_results = NoResultsOut(suggest_remove=["dates", "travel_types"])
 
     app.text_input(key="text").set_value("nothing").run()
 
     shown = " ".join(m.value for m in app.markdown)
-    assert "Try removing: dates, travel types" in shown
+    assert [b.label for b in app.button if b.key.startswith("suggestion")] == [
+        "Remove dates",
+        "Remove travel types",
+    ]
+    assert "Try removing" not in shown
 
 
 def test_a_suggestion_button_sends_its_text(app: AppTest, stub: StubClient) -> None:
@@ -418,3 +429,61 @@ def test_a_filter_edit_keeps_the_fit_mode_of_unchanged_chat_dates(
 
     assert stub.calls[-1]["date_mode"] == "fit"
     assert stub.calls[-1]["date_to"] == "2026-10-24"
+
+
+def test_chat_dates_with_only_date_to_survive_a_filter_edit(
+    app: AppTest, stub: StubClient
+) -> None:
+    stub.reply_state = {"text": None, "date_to": "2026-10-24", "date_mode": "fit"}
+    send(app, "until 24 October")
+
+    app.number_input(key="max_price").set_value(900).run()
+
+    assert stub.calls[-1]["date_to"] == "2026-10-24"
+    assert stub.calls[-1]["date_from"] is None
+    assert stub.calls[-1]["date_mode"] == "fit"
+
+
+def test_a_one_date_partial_selection_does_not_search(
+    app: AppTest, stub: StubClient
+) -> None:
+    app.date_input(key="dates").set_value((date(2026, 11, 1),)).run()
+
+    assert len(stub.calls) == 1
+    assert app.session_state["state"].get("date_to") is None
+
+
+def test_a_failed_search_leaves_state_and_is_retried(
+    app: AppTest, stub: StubClient
+) -> None:
+    before = dict(app.session_state["state"])
+    stub.fail = True
+    app.text_input(key="text").set_value("beach").run()
+    assert app.error
+    assert app.session_state["state"] == before
+
+    stub.fail = False
+    app.run()
+
+    assert stub.calls[-1]["text"] == "beach"
+    assert app.session_state["state"]["text"] == "beach"
+
+
+def test_a_filter_edit_search_clears_the_badges(app: AppTest, stub: StubClient) -> None:
+    stub.reply_state = {"text": None, "max_price": 900, "date_mode": "fit"}
+    send(app, "cheaper")
+    assert [m for m in app.markdown if "badge" in m.value]
+
+    app.text_input(key="text").set_value("beach").run()
+
+    assert not [m for m in app.markdown if "badge" in m.value]
+
+
+def test_a_failed_chat_keeps_the_badges(app: AppTest, stub: StubClient) -> None:
+    stub.reply_state = {"text": None, "max_price": 900, "date_mode": "fit"}
+    send(app, "cheaper")
+    stub.fail = True
+
+    send(app, "again")
+
+    assert [m for m in app.markdown if "badge" in m.value]
