@@ -1,6 +1,7 @@
-"""Tool registry.
+"""Agent tools.
 
-To add a tool, write a module exposing a `Tool` and list it in TOOLS.
+To add a tool, write a module with a `build(catalog)` returning a `Tool`
+(args model + handler) and list it in `build_tools`.
 """
 
 from typing import Any
@@ -14,29 +15,26 @@ from agent.tools import (
 from agent.tools.base import Tool
 from catalog import Catalog
 
-TOOLS: tuple[Tool, ...] = (
-    update_search_state.TOOL,
-    get_trip_details.TOOL,
-    answer_faq.TOOL,
-)
 
-_BY_NAME = {t.name: t for t in TOOLS}
-
-
-def tool_params(catalog: Catalog) -> list[dict[str, Any]]:
-    """Return the tool definitions for the API request, in registry order."""
-    return [t.param(catalog) for t in TOOLS]
+def build_tools(catalog: Catalog) -> dict[str, Tool]:
+    """Build the tools once for `catalog`, by name, in the order sent to the model."""
+    tools = (
+        update_search_state.build(catalog),
+        get_trip_details.build(catalog),
+        answer_faq.build(catalog),
+    )
+    return {t.name: t for t in tools}
 
 
-def run_tool(ctx: TurnContext, name: str, args: dict[str, Any]) -> ToolOutcome:
+def run_tool(
+    tools: dict[str, Tool], ctx: TurnContext, name: str, args: dict[str, Any]
+) -> ToolOutcome:
     """Run the named tool; an unknown name is an error outcome, not an exception."""
-    tool = _BY_NAME.get(name)
+    tool = tools.get(name)
     if tool is None:
-        return ToolOutcome(
-            f"Unknown tool: {name}. Valid: {', '.join(sorted(_BY_NAME))}",
-            is_error=True,
-        )
+        valid = ", ".join(sorted(tools))
+        return ToolOutcome(f"Unknown tool: {name}. Valid: {valid}", is_error=True)
     return tool.run(ctx, args)
 
 
-__all__ = ["TOOLS", "Tool", "run_tool", "tool_params"]
+__all__ = ["Tool", "build_tools", "run_tool"]

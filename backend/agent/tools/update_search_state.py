@@ -6,9 +6,17 @@ strict-schema limits. The schema still lists the enums; code re-validates.
 
 from collections.abc import Iterable
 from datetime import date
-from typing import Any
+from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, ValidationError
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StrictInt,
+    ValidationError,
+    create_model,
+)
+from pydantic.json_schema import SkipJsonSchema
 
 from agent import vocab
 from agent.context import ToolOutcome, TurnContext
@@ -17,101 +25,87 @@ from agent.tools.base import Tool
 from catalog import Catalog, PhysicalRating
 from search import DateMode, SearchState, Sort, search
 
-_NULLABLE_INT = {"type": ["integer", "null"]}
-_NULLABLE_BOOL = {"type": ["boolean", "null"]}
-_NULLABLE_DATE = {"type": ["string", "null"], "format": "date"}
-
-# Fields that `add` and `remove` apply to.
-LIST_FIELDS = ("continents", "destinations", "text_synonyms", "travel_types")
+REJECTED = "Patch rejected; the state is unchanged. "
 
 
-def _enum_list(values: list[str]) -> dict[str, Any]:
-    return {"type": "array", "items": {"type": "string", "enum": values}}
+def _literal(values: Iterable[Any]) -> Any:
+    return Literal[tuple(values)]  # type: ignore[valid-type]
 
 
-def _nullable_enum(values: list[str]) -> dict[str, Any]:
-    return {"type": ["string", "null"], "enum": [*values, None]}
+def _build_args_model(catalog: Catalog) -> type[BaseModel]:
+    """Build the Patch args model, with enums from the catalog."""
+    destination_list = list[_literal(vocab.destinations(catalog))]
+    continent_list = list[_literal(vocab.continents(catalog))]
+    travel_type_list = list[_literal(vocab.travel_types(catalog))]
 
+    levels = _literal(vocab.MOOD_LEVELS)
+    moods_model = create_model(
+        "Moods",
+        __config__=ConfigDict(extra="forbid"),
+        **{mood: (levels, None) for mood in vocab.moods(catalog)},
+    )
 
-def _set_properties(catalog: Catalog) -> dict[str, Any]:
-    """Settable SearchState fields; moods are given as mood → Mood level."""
-    return {
-        "text": {"type": ["string", "null"]},
-        "text_synonyms": {"type": "array", "items": {"type": "string"}},
-        "destinations": _enum_list(vocab.destinations(catalog)),
-        "continents": _enum_list(vocab.continents(catalog)),
-        "travel_types": _enum_list(vocab.travel_types(catalog)),
-        "date_from": _NULLABLE_DATE,
-        "date_to": _NULLABLE_DATE,
-        "date_mode": {"type": "string", "enum": [m.value for m in DateMode]},
-        "min_days": _NULLABLE_INT,
-        "max_days": _NULLABLE_INT,
-        "min_price": _NULLABLE_INT,
-        "max_price": _NULLABLE_INT,
-        "travelers": _NULLABLE_INT,
-        "age": _NULLABLE_INT,
-        "max_physical": _nullable_enum([r.value for r in PhysicalRating]),
-        "confirmed_only": _NULLABLE_BOOL,
-        "private_room": _NULLABLE_BOOL,
-        "sort": _nullable_enum([s.value for s in Sort]),
-        "moods": {
-            "type": "object",
-            "description": "Mood → Mood level. Replaces all moods, so include "
+    class SetFields(BaseModel):
+        model_config = ConfigDict(extra="forbid")
+
+        text: str | None = None
+        text_synonyms: list[str] | SkipJsonSchema[None] = None
+        destinations: destination_list | SkipJsonSchema[None] = None
+        continents: continent_list | SkipJsonSchema[None] = None
+        travel_types: travel_type_list | SkipJsonSchema[None] = None
+        date_from: date | None = None
+        date_to: date | None = None
+        date_mode: _literal(m.value for m in DateMode) = DateMode.FIT.value
+        min_days: int | None = None
+        max_days: int | None = None
+        min_price: int | None = None
+        max_price: int | None = None
+        travelers: int | None = None
+        age: StrictInt | None = None
+        max_physical: _literal(r.value for r in PhysicalRating) | None = None
+        confirmed_only: bool | None = None
+        private_room: bool | None = None
+        sort: _literal(s.value for s in Sort) | None = None
+        moods: moods_model = Field(
+            default_factory=moods_model,
+            description="Mood → Mood level. Replaces all moods, so include "
             "the ones to keep.",
-            "properties": {
-                m: {"type": "string", "enum": list(vocab.MOOD_LEVELS)}
-                for m in vocab.moods(catalog)
-            },
-            "additionalProperties": False,
-        },
-    }
+        )
 
+    class ListFields(BaseModel):
+        model_config = ConfigDict(extra="forbid")
 
-def input_schema(catalog: Catalog) -> dict[str, Any]:
-    """Return the Patch schema, with enums from the catalog."""
-    settable = _set_properties(catalog)
-    lists = {f: settable[f] for f in LIST_FIELDS}
-    return {
-        "type": "object",
-        "properties": {
-            "set": {
-                "type": "object",
-                "description": "Fields to replace. A list replaces the whole "
-                "list; null or [] unsets the field.",
-                "properties": settable,
-                "additionalProperties": False,
-            },
-            "add": {
-                "type": "object",
-                "description": "Values to add to list fields.",
-                "properties": lists,
-                "additionalProperties": False,
-            },
-            "remove": {
-                "type": "object",
-                "description": "Values to remove from list fields; each must be set.",
-                "properties": lists,
-                "additionalProperties": False,
-            },
-            "clear": {
-                "type": "array",
-                "description": "Fields to reset to unset.",
-                "items": {"type": "string", "enum": sorted(settable)},
-            },
-        },
-        "additionalProperties": False,
-    }
+        continents: continent_list = Field(default_factory=list)
+        destinations: destination_list = Field(default_factory=list)
+        text_synonyms: list[str] = Field(default_factory=list)
+        travel_types: travel_type_list = Field(default_factory=list)
 
+    class UpdateSearchStateArgs(BaseModel):
+        """Change the user's search with a Patch, then search. Use it whenever the
+        user's message changes what they are looking for. Returns the new state
+        and a summary of the matching trips, or an error naming the problem and
+        the valid options (the state is then unchanged; fix the Patch and retry).
+        """
 
-class Patch(BaseModel):
-    """A Patch as the model sends it; applied set → add → remove → clear."""
+        model_config = ConfigDict(extra="forbid")
 
-    model_config = ConfigDict(extra="forbid")
+        set: SetFields = Field(
+            default_factory=SetFields,
+            description="Fields to replace. A list replaces the whole "
+            "list; null or [] unsets the field.",
+        )
+        add: ListFields = Field(
+            default_factory=ListFields, description="Values to add to list fields."
+        )
+        remove: ListFields = Field(
+            default_factory=ListFields,
+            description="Values to remove from list fields; each must be set.",
+        )
+        clear: list[_literal(sorted(SetFields.model_fields))] = Field(
+            default_factory=list, description="Fields to reset to unset."
+        )
 
-    set: dict[str, Any] = {}
-    add: dict[str, Any] = {}
-    remove: dict[str, Any] = {}
-    clear: list[str] = []
+    return UpdateSearchStateArgs
 
 
 class StateUpdated(BaseModel):
@@ -128,41 +122,6 @@ def _describe_errors(exc: ValidationError) -> str:
     )
 
 
-def _mood_scores(moods: Any) -> dict[str, int]:
-    levels = ", ".join(vocab.MOOD_LEVELS)
-    if not isinstance(moods, dict):
-        raise ValueError(f"set.moods must map a mood to a level. Valid: {levels}")
-    bad = [
-        str(v)
-        for v in moods.values()
-        if not (isinstance(v, str) and v in vocab.MOOD_LEVELS)
-    ]
-    if bad:
-        raise ValueError(f"Unknown mood level: {', '.join(bad)}. Valid: {levels}")
-    return {mood: vocab.MOOD_LEVELS[level] for mood, level in moods.items()}
-
-
-def _check_known(op: str, fields: Iterable[str], settable: dict[str, Any]) -> None:
-    unknown = sorted(set(fields) - set(settable))
-    if unknown:
-        raise ValueError(
-            f"Unknown field in {op}: {', '.join(unknown)}. "
-            f"Valid: {', '.join(sorted(settable))}"
-        )
-
-
-def _check_list_op(op: str, values: dict[str, Any]) -> None:
-    unknown = sorted(set(values) - set(LIST_FIELDS))
-    if unknown:
-        raise ValueError(
-            f"{op} applies only to list fields, not {', '.join(unknown)}. "
-            f"Valid: {', '.join(LIST_FIELDS)}"
-        )
-    for field, items in values.items():
-        if not isinstance(items, list):
-            raise ValueError(f"{op}.{field} must be a list of values")
-
-
 def _check_still_list(op: str, field: str, value: Any) -> None:
     """Reject add/remove on a list field that `set` replaced with a non-list."""
     if not isinstance(value, list):
@@ -173,13 +132,13 @@ def _check_still_list(op: str, field: str, value: Any) -> None:
 
 
 def apply_patch(
-    state: SearchState, args: dict[str, Any], catalog: Catalog, today: date
+    state: SearchState, patch: Any, catalog: Catalog, today: date
 ) -> SearchState:
-    """Merge a Patch into `state` and re-validate the whole result.
+    """Merge a validated Patch into `state` and re-validate the whole result.
 
     Args:
         state: The current validated state.
-        args: The tool input.
+        patch: The validated args of the tool call.
         catalog: The catalog whose values are valid.
         today: Demo today; a date window may not end before it.
 
@@ -187,28 +146,24 @@ def apply_patch(
         The new state.
 
     Raises:
-        ValueError: The Patch or the merged state is invalid; the message
-            names the problem and, where it applies, the valid options.
+        ValueError: The merged state is invalid; the message names the
+            problem and, where it applies, the valid options.
     """
-    try:
-        patch = Patch.model_validate(args)
-    except ValidationError as exc:
-        raise ValueError(
-            f"{_describe_errors(exc)}. Valid operations: add, clear, remove, set"
-        ) from exc
-    settable = _set_properties(catalog)
-    _check_known("set", patch.set, settable)
-    _check_list_op("add", patch.add)
-    _check_list_op("remove", patch.remove)
-    _check_known("clear", patch.clear, settable)
+    # Only the fields the model sent: an explicit null means unset.
+    set_values = patch.set.model_dump(mode="json", exclude_unset=True)
+    add_values = patch.add.model_dump(mode="json", exclude_unset=True)
+    remove_values = patch.remove.model_dump(mode="json", exclude_unset=True)
 
-    merged = state.model_dump(mode="json") | patch.set
-    if "moods" in patch.set:
-        merged["moods"] = _mood_scores(patch.set["moods"])
-    for field, items in patch.add.items():
+    merged = state.model_dump(mode="json") | set_values
+    if "moods" in set_values:
+        merged["moods"] = {
+            mood: vocab.MOOD_LEVELS[level]
+            for mood, level in set_values["moods"].items()
+        }
+    for field, items in add_values.items():
         _check_still_list("add", field, merged[field])
         merged[field] = merged[field] + [v for v in items if v not in merged[field]]
-    for field, items in patch.remove.items():
+    for field, items in remove_values.items():
         _check_still_list("remove", field, merged[field])
         missing = [str(v) for v in items if v not in merged[field]]
         if missing:
@@ -221,7 +176,7 @@ def apply_patch(
     for field in patch.clear:
         merged[field] = defaults[field]
     dates = ("date_from", "date_to")
-    unset_a_date = any(f in patch.clear or f in patch.set for f in dates)
+    unset_a_date = any(f in patch.clear or f in set_values for f in dates)
     if unset_a_date and all(merged[f] is None for f in dates):
         # The Patch removed the window; date_mode has no effect without one.
         merged["date_mode"] = defaults["date_mode"]
@@ -240,27 +195,22 @@ def apply_patch(
     return new
 
 
-def run(ctx: TurnContext, args: dict[str, Any]) -> ToolOutcome:
+def run(ctx: TurnContext, patch: Any) -> ToolOutcome:
     """Apply the Patch; on success search the new state, else keep the state."""
     try:
-        ctx.state = apply_patch(ctx.state, args, ctx.catalog, ctx.today)
+        ctx.state = apply_patch(ctx.state, patch, ctx.catalog, ctx.today)
     except ValueError as exc:
-        return ToolOutcome(
-            f"Patch rejected; the state is unchanged. {exc}", is_error=True
-        )
+        return ToolOutcome(f"{REJECTED}{exc}", is_error=True)
     result = summarize(search(ctx.state, ctx.catalog, ctx.today))
     return ToolOutcome(StateUpdated(state=ctx.state, results=result).model_dump_json())
 
 
-TOOL = Tool(
-    name="update_search_state",
-    description=(
-        "Change the user's search with a Patch, then search. Use it whenever the "
-        "user's message changes what they are looking for. Returns the new state "
-        "and a summary of the matching trips, or an error naming the problem and "
-        "the valid options (the state is then unchanged; fix the Patch and retry)."
-    ),
-    strict=False,
-    input_schema=input_schema,
-    run=run,
-)
+def build(catalog: Catalog) -> Tool:
+    """Build the tool; non-strict (ADR-0009)."""
+    return Tool(
+        name="update_search_state",
+        args_model=_build_args_model(catalog),
+        handler=run,
+        strict=False,
+        invalid_prefix=REJECTED,
+    )

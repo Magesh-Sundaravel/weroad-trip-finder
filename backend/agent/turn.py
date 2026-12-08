@@ -22,7 +22,7 @@ from agent.observations import (
     turn_fields,
 )
 from agent.prompt import render_system_prompt
-from agent.tools import run_tool, tool_params
+from agent.tools import Tool, build_tools, run_tool
 from agent.trace import LLMCallTrace, ToolCallTrace
 from catalog import Catalog
 from config import Settings
@@ -113,21 +113,25 @@ class Agent:
         settings: Model, effort and prompt version.
         system_prompt: The rendered, byte-stable system prompt.
         tools: The tool definitions sent with every request.
+        handlers: The tools by name, to validate and run the model's calls.
     """
 
     catalog: Catalog
     settings: Settings
     system_prompt: str
     tools: list[dict[str, Any]]
+    handlers: dict[str, Tool]
 
 
 def build_agent(catalog: Catalog, settings: Settings) -> Agent:
     """Render the prompt and tool definitions once, for the process."""
+    handlers = build_tools(catalog)
     return Agent(
         catalog=catalog,
         settings=settings,
         system_prompt=render_system_prompt(catalog, settings.prompt_version),
-        tools=tool_params(catalog),
+        tools=[t.param for t in handlers.values()],
+        handlers=handlers,
     )
 
 
@@ -237,7 +241,7 @@ async def run_turn(
         for call in calls:
             tool_started = time.perf_counter()
             tool_span = start(turn_span, name=call.name, as_type="tool")
-            outcome = run_tool(ctx, call.name, call.input)
+            outcome = run_tool(agent.handlers, ctx, call.name, call.input)
             tool_calls.append(
                 ToolCallTrace(
                     name=call.name,

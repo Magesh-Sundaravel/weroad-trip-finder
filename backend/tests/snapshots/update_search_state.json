@@ -1,0 +1,507 @@
+{
+  "name": "update_search_state",
+  "description": "Change the user's search with a Patch, then search. Use it whenever the user's message changes what they are looking for. Returns the new state and a summary of the matching trips, or an error naming the problem and the valid options (the state is then unchanged; fix the Patch and retry).",
+  "strict": false,
+  "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "set": {
+        "additionalProperties": false,
+        "properties": {
+          "text": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "text_synonyms": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "destinations": {
+            "items": {
+              "enum": [
+                "Albania",
+                "Argentina",
+                "Australia",
+                "Bulgaria",
+                "Cabo Verde",
+                "Canada",
+                "China",
+                "Colombia",
+                "Costa Rica",
+                "Croatia",
+                "Denmark",
+                "Dominican Republic",
+                "Ecuador",
+                "Egypt",
+                "France",
+                "Greece",
+                "Guatemala",
+                "Hungary",
+                "Iceland",
+                "India",
+                "Indonesia",
+                "Ireland",
+                "Italy",
+                "Japan",
+                "Korea",
+                "Kyrgyzstan",
+                "Latvia",
+                "Madagascar",
+                "Maldives",
+                "Mexico",
+                "Morocco",
+                "Nepal",
+                "Peru",
+                "Philippines",
+                "Poland",
+                "Portugal",
+                "Puerto Rico",
+                "Romania",
+                "Slovenia",
+                "South Africa",
+                "Spain",
+                "Sweden",
+                "Switzerland",
+                "Tanzania",
+                "Thailand",
+                "Tunisia",
+                "Turkey",
+                "United States",
+                "Uzbekistan",
+                "Vietnam"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "continents": {
+            "items": {
+              "enum": [
+                "Africa",
+                "America",
+                "Asia",
+                "Europe",
+                "Oceania"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "travel_types": {
+            "items": {
+              "enum": [
+                "360°",
+                "4x4",
+                "Active",
+                "Art & Culture",
+                "Beach Life",
+                "City Escape",
+                "Expedition",
+                "History",
+                "Local traditions",
+                "Multi country",
+                "Northern Lights",
+                "On the road",
+                "Relax & Wellbeing",
+                "Safari",
+                "Special events",
+                "Standard",
+                "Trekking & Hiking"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "date_from": {
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "date_to": {
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "date_mode": {
+            "enum": [
+              "fit",
+              "start"
+            ],
+            "type": "string"
+          },
+          "min_days": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "max_days": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "min_price": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "max_price": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "travelers": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "age": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "max_physical": {
+            "enum": [
+              "LOW",
+              "MEDIUM",
+              "HIGH",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "confirmed_only": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "private_room": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "sort": {
+            "enum": [
+              "price",
+              "date",
+              "rating",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "moods": {
+            "additionalProperties": false,
+            "properties": {
+              "culture": {
+                "enum": [
+                  "some",
+                  "strong"
+                ],
+                "type": "string"
+              },
+              "history": {
+                "enum": [
+                  "some",
+                  "strong"
+                ],
+                "type": "string"
+              },
+              "nature": {
+                "enum": [
+                  "some",
+                  "strong"
+                ],
+                "type": "string"
+              },
+              "party": {
+                "enum": [
+                  "some",
+                  "strong"
+                ],
+                "type": "string"
+              },
+              "relax": {
+                "enum": [
+                  "some",
+                  "strong"
+                ],
+                "type": "string"
+              }
+            },
+            "type": "object",
+            "description": "Mood → Mood level. Replaces all moods, so include the ones to keep."
+          }
+        },
+        "type": "object",
+        "description": "Fields to replace. A list replaces the whole list; null or [] unsets the field."
+      },
+      "add": {
+        "additionalProperties": false,
+        "properties": {
+          "continents": {
+            "items": {
+              "enum": [
+                "Africa",
+                "America",
+                "Asia",
+                "Europe",
+                "Oceania"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "destinations": {
+            "items": {
+              "enum": [
+                "Albania",
+                "Argentina",
+                "Australia",
+                "Bulgaria",
+                "Cabo Verde",
+                "Canada",
+                "China",
+                "Colombia",
+                "Costa Rica",
+                "Croatia",
+                "Denmark",
+                "Dominican Republic",
+                "Ecuador",
+                "Egypt",
+                "France",
+                "Greece",
+                "Guatemala",
+                "Hungary",
+                "Iceland",
+                "India",
+                "Indonesia",
+                "Ireland",
+                "Italy",
+                "Japan",
+                "Korea",
+                "Kyrgyzstan",
+                "Latvia",
+                "Madagascar",
+                "Maldives",
+                "Mexico",
+                "Morocco",
+                "Nepal",
+                "Peru",
+                "Philippines",
+                "Poland",
+                "Portugal",
+                "Puerto Rico",
+                "Romania",
+                "Slovenia",
+                "South Africa",
+                "Spain",
+                "Sweden",
+                "Switzerland",
+                "Tanzania",
+                "Thailand",
+                "Tunisia",
+                "Turkey",
+                "United States",
+                "Uzbekistan",
+                "Vietnam"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "text_synonyms": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "travel_types": {
+            "items": {
+              "enum": [
+                "360°",
+                "4x4",
+                "Active",
+                "Art & Culture",
+                "Beach Life",
+                "City Escape",
+                "Expedition",
+                "History",
+                "Local traditions",
+                "Multi country",
+                "Northern Lights",
+                "On the road",
+                "Relax & Wellbeing",
+                "Safari",
+                "Special events",
+                "Standard",
+                "Trekking & Hiking"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object",
+        "description": "Values to add to list fields."
+      },
+      "remove": {
+        "additionalProperties": false,
+        "properties": {
+          "continents": {
+            "items": {
+              "enum": [
+                "Africa",
+                "America",
+                "Asia",
+                "Europe",
+                "Oceania"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "destinations": {
+            "items": {
+              "enum": [
+                "Albania",
+                "Argentina",
+                "Australia",
+                "Bulgaria",
+                "Cabo Verde",
+                "Canada",
+                "China",
+                "Colombia",
+                "Costa Rica",
+                "Croatia",
+                "Denmark",
+                "Dominican Republic",
+                "Ecuador",
+                "Egypt",
+                "France",
+                "Greece",
+                "Guatemala",
+                "Hungary",
+                "Iceland",
+                "India",
+                "Indonesia",
+                "Ireland",
+                "Italy",
+                "Japan",
+                "Korea",
+                "Kyrgyzstan",
+                "Latvia",
+                "Madagascar",
+                "Maldives",
+                "Mexico",
+                "Morocco",
+                "Nepal",
+                "Peru",
+                "Philippines",
+                "Poland",
+                "Portugal",
+                "Puerto Rico",
+                "Romania",
+                "Slovenia",
+                "South Africa",
+                "Spain",
+                "Sweden",
+                "Switzerland",
+                "Tanzania",
+                "Thailand",
+                "Tunisia",
+                "Turkey",
+                "United States",
+                "Uzbekistan",
+                "Vietnam"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "text_synonyms": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "travel_types": {
+            "items": {
+              "enum": [
+                "360°",
+                "4x4",
+                "Active",
+                "Art & Culture",
+                "Beach Life",
+                "City Escape",
+                "Expedition",
+                "History",
+                "Local traditions",
+                "Multi country",
+                "Northern Lights",
+                "On the road",
+                "Relax & Wellbeing",
+                "Safari",
+                "Special events",
+                "Standard",
+                "Trekking & Hiking"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object",
+        "description": "Values to remove from list fields; each must be set."
+      },
+      "clear": {
+        "description": "Fields to reset to unset.",
+        "items": {
+          "enum": [
+            "age",
+            "confirmed_only",
+            "continents",
+            "date_from",
+            "date_mode",
+            "date_to",
+            "destinations",
+            "max_days",
+            "max_physical",
+            "max_price",
+            "min_days",
+            "min_price",
+            "moods",
+            "private_room",
+            "sort",
+            "text",
+            "text_synonyms",
+            "travel_types",
+            "travelers"
+          ],
+          "type": "string"
+        },
+        "type": "array"
+      }
+    },
+    "type": "object"
+  }
+}

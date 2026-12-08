@@ -1,0 +1,74 @@
+{
+  "name": "answer_faq",
+  "description": "Find WeRoad's FAQs for a practical question (visas, payments, cancellations, currency, rooms...). Give the destination when the question is about one. Returns up to 3 FAQs (title, body, url), or 'no coverage'. Doesn't change the search.",
+  "strict": true,
+  "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "question": {
+        "description": "The user's question, in English.",
+        "type": "string"
+      },
+      "destination": {
+        "description": "The destination the question is about, if any.",
+        "enum": [
+          "Albania",
+          "Argentina",
+          "Australia",
+          "Bulgaria",
+          "Cabo Verde",
+          "Canada",
+          "China",
+          "Colombia",
+          "Costa Rica",
+          "Croatia",
+          "Denmark",
+          "Dominican Republic",
+          "Ecuador",
+          "Egypt",
+          "France",
+          "Greece",
+          "Guatemala",
+          "Hungary",
+          "Iceland",
+          "India",
+          "Indonesia",
+          "Ireland",
+          "Italy",
+          "Japan",
+          "Korea",
+          "Kyrgyzstan",
+          "Latvia",
+          "Madagascar",
+          "Maldives",
+          "Mexico",
+          "Morocco",
+          "Nepal",
+          "Peru",
+          "Philippines",
+          "Poland",
+          "Portugal",
+          "Puerto Rico",
+          "Romania",
+          "Slovenia",
+          "South Africa",
+          "Spain",
+          "Sweden",
+          "Switzerland",
+          "Tanzania",
+          "Thailand",
+          "Tunisia",
+          "Turkey",
+          "United States",
+          "Uzbekistan",
+          "Vietnam"
+        ],
+        "type": "string"
+      }
+    },
+    "required": [
+      "question"
+    ],
+    "type": "object"
+  }
+}
