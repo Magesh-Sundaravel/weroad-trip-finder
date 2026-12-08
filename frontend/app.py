@@ -23,11 +23,22 @@ def page_fields() -> dict[str, Any]:
         "Max days (0 = any)", min_value=0, step=1, key="max_days"
     )
     confirmed = st.sidebar.checkbox("Confirmed departures only", key="confirmed_only")
-    date_from = picked[0].isoformat() if picked else None
-    date_to = picked[1].isoformat() if len(picked) == 2 else None
     stored = st.session_state.get("state", {})
-    unchanged = (date_from, date_to) == (stored.get("date_from"), stored.get("date_to"))
-    mode = stored["date_mode"] if picked and unchanged else "start" if picked else "fit"
+    stored_dates = (stored.get("date_from"), stored.get("date_to"))
+    if len(picked) == 2:
+        dates = (picked[0].isoformat(), picked[1].isoformat())
+    elif not picked:
+        dates = (None, None)
+    else:
+        # untouched, or a one-date partial selection: keep the stored dates
+        dates = stored_dates
+    if not any(dates):
+        mode = "fit"
+    elif dates == stored_dates:
+        mode = stored.get("date_mode", "fit")
+    else:
+        mode = "start"
+    date_from, date_to = dates
     return {
         "text": text or None,
         "date_from": date_from,
@@ -107,12 +118,13 @@ def main() -> None:
     if sent:
         st.session_state.last_page = page
     elif page != st.session_state.get("last_page"):
-        st.session_state.last_page = page
         stored = st.session_state.get("state", {})
         response = search(client, {**stored, **page})
         if response is not None:
+            st.session_state.last_page = page
             st.session_state.state = response.state
             st.session_state.response = response
+            st.session_state.badges = []
 
     state = st.session_state.get("state", {})
     st.sidebar.caption(

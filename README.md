@@ -62,7 +62,7 @@ uv run uvicorn main:app --reload
 uv run pytest
 
 # frontend (from repo root; backend must be running)
-uv run --project backend streamlit run frontend/app.py
+PYTHONPATH=backend uv run --project backend streamlit run frontend/app.py
 
 # or both with Docker (from repo root; reads .env)
 docker compose up --build
