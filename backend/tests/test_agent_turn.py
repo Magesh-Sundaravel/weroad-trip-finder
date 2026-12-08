@@ -387,12 +387,15 @@ def test_invalid_operation_is_a_tool_error_and_keeps_the_state(
     ],
     ids=["null-with-add", "empty-list"],
 )
-def test_set_null_or_empty_is_a_tool_error_pointing_to_clear(
-    agent: Agent, patch: dict[str, Any]
+def test_v4_set_null_or_empty_is_a_tool_error_pointing_to_clear(
+    patch: dict[str, Any],
 ) -> None:
+    v4 = build_agent(
+        load_catalog(REAL_DATA), Settings(_env_file=None, prompt_version="v4")
+    )
     start = SearchState(destinations=["Japan"], max_price=2000)
 
-    response, result = _patch_turn(agent, patch, start)
+    response, result = _patch_turn(v4, patch, start)
 
     assert result["is_error"] is True
     assert "state is unchanged" in result["content"]

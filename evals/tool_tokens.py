@@ -58,7 +58,7 @@ def main() -> None:
         raise SystemExit("ANTHROPIC_API_KEY is not set")
     client = anthropic.Anthropic(api_key=key.get_secret_value())
     catalog = load_catalog(settings.data_dir)
-    tools = build_tools(catalog)
+    tools = build_tools(catalog, settings.prompt_version)
 
     def count(text: str) -> int:
         return client.messages.count_tokens(

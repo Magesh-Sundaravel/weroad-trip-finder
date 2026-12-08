@@ -28,6 +28,11 @@ def tools(catalog: Catalog) -> dict[str, Tool]:
     return build_tools(catalog)
 
 
+@pytest.fixture(scope="module")
+def tools_v4(catalog: Catalog) -> dict[str, Tool]:
+    return build_tools(catalog, prompt_version="v4")
+
+
 def _run(
     tools: dict[str, Tool],
     catalog: Catalog,
@@ -39,12 +44,16 @@ def _run(
     return run_tool(tools, ctx, name, args), ctx
 
 
-@pytest.mark.parametrize("name", TOOL_NAMES)
+@pytest.mark.parametrize(
+    ("name", "version", "snapshot"),
+    [(n, "v3", n) for n in TOOL_NAMES]
+    + [("update_search_state", "v4", "update_search_state_v4")],
+)
 def test_tool_definition_matches_its_snapshot(
-    tools: dict[str, Tool], name: str
+    catalog: Catalog, name: str, version: str, snapshot: str
 ) -> None:
-    param = tools[name].param
-    path = SNAPSHOTS / f"{name}.json"
+    param = build_tools(catalog, prompt_version=version)[name].param
+    path = SNAPSHOTS / f"{snapshot}.json"
     actual = json.dumps(param, indent=2, ensure_ascii=False) + "\n"
     if Settings().update_snapshots:
         path.write_text(actual)
@@ -129,12 +138,12 @@ def test_update_search_state_invalid_args_name_field_and_reason(
         ({"set": {"moods": {}}}, "moods"),
     ],
 )
-def test_set_null_or_empty_is_rejected_and_points_to_clear(
-    tools: dict[str, Tool], catalog: Catalog, args: dict, field: str
+def test_v4_set_null_or_empty_is_rejected_and_points_to_clear(
+    tools_v4: dict[str, Tool], catalog: Catalog, args: dict, field: str
 ) -> None:
     start = SearchState(destinations=["Japan"], max_price=2000)
 
-    outcome, ctx = _run(tools, catalog, "update_search_state", args, start)
+    outcome, ctx = _run(tools_v4, catalog, "update_search_state", args, start)
 
     assert outcome.is_error is True
     assert f"set.{field} is" in outcome.content
@@ -142,11 +151,54 @@ def test_set_null_or_empty_is_rejected_and_points_to_clear(
     assert ctx.state == start
 
 
-def test_set_schema_does_not_offer_null(tools: dict[str, Tool]) -> None:
-    set_schema = tools["update_search_state"].param["input_schema"]["properties"]["set"]
+def test_v4_set_schema_does_not_offer_null(tools_v4: dict[str, Tool]) -> None:
+    set_schema = tools_v4["update_search_state"].param["input_schema"]["properties"][
+        "set"
+    ]
 
     assert '"null"' not in json.dumps(set_schema["properties"])
     assert "use clear" in set_schema["description"]
+
+
+def test_v3_set_schema_offers_null_and_describes_it_as_unset(
+    tools: dict[str, Tool],
+) -> None:
+    set_schema = tools["update_search_state"].param["input_schema"]["properties"]["set"]
+
+    assert set_schema["properties"]["max_price"]["type"] == ["integer", "null"]
+    assert "null or [] unsets" in set_schema["description"]
+
+
+@pytest.mark.parametrize(
+    ("args", "check"),
+    [
+        ({"set": {"max_price": None}}, lambda s: s.max_price is None),
+        ({"set": {"date_from": None}}, lambda s: s.date_from is None),
+        ({"set": {"destinations": []}}, lambda s: s.destinations == []),
+    ],
+)
+def test_v3_set_null_or_empty_unsets_the_field(
+    tools: dict[str, Tool], catalog: Catalog, args: dict, check: Any
+) -> None:
+    start = SearchState(destinations=["Japan"], max_price=2000, date_from="2026-12-20")
+
+    outcome, ctx = _run(tools, catalog, "update_search_state", args, start)
+
+    assert outcome.is_error is False
+    assert check(ctx.state)
+
+
+def test_v3_add_after_set_null_names_the_non_list(
+    tools: dict[str, Tool], catalog: Catalog
+) -> None:
+    start = SearchState(destinations=["Japan"])
+    args = {"set": {"destinations": None}, "add": {"destinations": ["Vietnam"]}}
+
+    outcome, ctx = _run(tools, catalog, "update_search_state", args, start)
+
+    assert outcome.is_error is True
+    assert "set.destinations made it None, not a list" in outcome.content
+    assert ctx.state == start
 
 
 @pytest.mark.parametrize(

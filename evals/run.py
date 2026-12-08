@@ -43,6 +43,12 @@ logger = logging.getLogger(__name__)
 DATASET = "trip-finder-golden"
 READ_BACK_DEADLINE_S = 90
 READ_BACK_POLL_S = 5
+USAGE_KEYS = (
+    "input",
+    "output",
+    "cache_read_input_tokens",
+    "cache_creation_input_tokens",
+)
 
 
 class ScoreTargets(BaseModel):
@@ -366,11 +372,11 @@ def _read_back(
         ]
         if len(spans) >= turns and len(gens) >= generations:
             latencies = [(o.end_time - o.start_time).total_seconds() for o in spans]
+            # Only the keys Langfuse reports separately (Anthropic's `input`
+            # excludes cached tokens); summing every key could double-count
+            # derived ones such as `total`.
             tokens = sum(
-                n
-                for o in gens
-                for key, n in (o.usage_details or {}).items()
-                if key != "total"
+                (o.usage_details or {}).get(key, 0) for o in gens for key in USAGE_KEYS
             )
             return latencies, sum(o.total_cost or 0.0 for o in gens), tokens
         if time.monotonic() > deadline:

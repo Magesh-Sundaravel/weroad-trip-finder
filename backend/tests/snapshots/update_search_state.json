@@ -9,7 +9,10 @@
         "additionalProperties": false,
         "properties": {
           "text": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "text_synonyms": {
             "items": {
@@ -115,11 +118,17 @@
           },
           "date_from": {
             "format": "date",
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "date_to": {
             "format": "date",
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "date_mode": {
             "enum": [
@@ -129,44 +138,76 @@
             "type": "string"
           },
           "min_days": {
-            "type": "integer"
+            "type": [
+              "integer",
+              "null"
+            ]
           },
           "max_days": {
-            "type": "integer"
+            "type": [
+              "integer",
+              "null"
+            ]
           },
           "min_price": {
-            "type": "integer"
+            "type": [
+              "integer",
+              "null"
+            ]
           },
           "max_price": {
-            "type": "integer"
+            "type": [
+              "integer",
+              "null"
+            ]
           },
           "travelers": {
-            "type": "integer"
+            "type": [
+              "integer",
+              "null"
+            ]
           },
           "age": {
-            "type": "integer"
+            "type": [
+              "integer",
+              "null"
+            ]
           },
           "max_physical": {
             "enum": [
               "LOW",
               "MEDIUM",
-              "HIGH"
+              "HIGH",
+              null
             ],
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "confirmed_only": {
-            "type": "boolean"
+            "type": [
+              "boolean",
+              "null"
+            ]
           },
           "private_room": {
-            "type": "boolean"
+            "type": [
+              "boolean",
+              "null"
+            ]
           },
           "sort": {
             "enum": [
               "price",
               "date",
-              "rating"
+              "rating",
+              null
             ],
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "moods": {
             "additionalProperties": false,
@@ -212,7 +253,7 @@
           }
         },
         "type": "object",
-        "description": "Fields to replace with a value. A list replaces the whole list. Never null or []: to unset a field use clear."
+        "description": "Fields to replace. A list replaces the whole list; null or [] unsets the field."
       },
       "add": {
         "additionalProperties": false,
@@ -433,7 +474,7 @@
         "description": "Values to remove from list fields; each must be set."
       },
       "clear": {
-        "description": "The only way to unset a field: names of fields to reset.",
+        "description": "Fields to reset to unset.",
         "items": {
           "enum": [
             "age",
