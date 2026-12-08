@@ -1,4 +1,4 @@
-# 0017. Relax only dates, then destination
+# 0016. Relax only dates, then destination
 
 ## Context
 ADR-0004 offered up to 2 alternatives out of 7 candidates (dates, budget, duration, text, travel types, destination, continent). In practice the options were confusing (e.g. "change travel types"), and the page also showed a "Remove X" button per set filter next to them.

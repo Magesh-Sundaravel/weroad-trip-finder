@@ -1,5 +1,7 @@
 # 0004. Relaxation of zero-result searches
 
+Partly superseded by ADR-0016 (only dates, then destination are relaxed; the other candidates below are no longer offered).
+
 ## Context
 Rule 2: zero results is never a dead end. When two constraints conflict (e.g. cooking trips are 8–14 days, the user's window is 6), no single relaxed query is right: the user should choose which constraint to keep. A chained relaxation (relax dates, then also budget, and so on) guesses wrong and hides which constraint caused the empty result. Fixed relaxation amounts (+20% budget, ±2 days) are arbitrary and can still return nothing. Each trip carries only 10 departures, so some searches have no near match.
 

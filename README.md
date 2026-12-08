@@ -30,9 +30,9 @@ These are enforced in code (filters, validators, tests), never only in the promp
 1. **Only bookable departures are shown.**
    - Shown: `salesStatus` not in {`SOLD_OUT`, `NOT_AVAILABLE`, `WAITING_LIST`} and `seatsLeft > 0`.
    - Never shown: `SOLD_OUT`, `NOT_AVAILABLE`, `WAITING_LIST`, or departures starting before **Demo today**.
-2. **Zero results is never a dead end.** One constraint at a time is relaxed (never chained), in a fixed, documented order, by dropping it and ranking by distance to it. Up to 2 labelled alternatives ("Keep X, change Y") are returned; if none, the user is told and advised which filter to remove. Rule 1 is never relaxed.
-3. **Start from the current search state.** The user never repeats what they already entered on the search page.
-4. **Refinements accumulate.** "Only trips with a cooking class", then "I only have 19–24 October", applies both.
+2. **Zero results is never a dead end.** If strict search returns nothing, one constraint at a time is relaxed (never chained), only dates then destination (ADR-0016), by dropping it and ranking by distance to it. Up to 2 labelled alternatives ("Keep X, change Y") are returned; if none, the user is told and advised which filter to remove. Rule 1 is never relaxed.
+3. **Start from the current search state.** Text, dates and filters from the search page are the initial state; the user never repeats them. Every message typed in the bar goes to the LLM, which updates the state (text, destination, dates) instead of using it as raw text (ADR-0015).
+4. **Refinements accumulate.** "Only trips with a cooking class", then "I only have 19–24 October", applies both. Dates carry a `date_mode`: `fit` (the whole departure inside the window, default for exact days) or `start` (only the start date, for vague dates). State is explicit and structured (`SearchState`), not hidden in chat history.
 5. **Never invent trips, prices, dates or availability.** The LLM interprets and explains; tools retrieve and filter.
 
 ## Repository layout
@@ -40,10 +40,14 @@ These are enforced in code (filters, validators, tests), never only in the promp
 | Path | Contents |
 | --- | --- |
 | `backend/` | Python 3.12, FastAPI, Pydantic (uv project): search, agent, FAQ, API |
-| `frontend/` | Streamlit app: search page and assistant panel, talking to the backend over HTTP |
+| `frontend/` | Streamlit app: one-column search page; the bar is the assistant input. Talks to the backend over HTTP |
 | `evals/` | Multi-turn conversations with expected state/results, the runner; run results live in Langfuse |
 | `docs/` | ADRs (`docs/adr/`), design notes, trade-offs |
 | `data/` | Read-only source data (`trips.json`, `faqs.json`) |
+| `deploy/` | Cloud Run service definition (ADR-0013) |
+| `compose.yaml` | Local Docker compose: backend + frontend |
+| `.github/` | CI workflow (`ci.yml`) |
+| `GLOSSARY.md` | Domain terms |
 
 ### Data
 

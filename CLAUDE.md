@@ -10,39 +10,6 @@ Why: many users don't know what they want yet, and many text searches return zer
 - Frontend: Streamlit, calls the FastAPI backend over HTTP (`httpx`). Uses the backend uv environment.
 - Agent: plain tool-calling loop on the provider SDK, no agent framework unless a real need appears (see `.claude/rules/backend.md`)
 
-## Commands
-
-```bash
-# backend (from backend/)
-uv sync
-uv run uvicorn main:app --reload
-uv run pytest   # Stop hook, pre-commit and CI already run it; use it for mid-task feedback
-
-# quality gates (from repo root)
-uv run --project backend pre-commit install          # once per clone
-uv run --project backend pre-commit run --all-files  # ruff, ruff-format, secrets/large-file checks, pytest
-
-# frontend (from repo root; backend must be running)
-PYTHONPATH=backend uv run --project backend streamlit run frontend/app.py
-
-# evals (from repo root; uses the backend environment; real model + Langfuse calls)
-# Langfuse experiment on the golden set; prints the summary vs targets. Exit 0 pass, 1 Leak, 2 invalid run.
-# Flags override settings for this run only; --subset takes categories and/or case ids.
-PYTHONPATH=backend uv run --project backend python -m evals.run [--model M] [--effort E] [--prompt-version V] [--subset ...] [--name N]
-
-# Regenerate evals/cases.json: expected ids/alternatives are computed with search(), never typed (--dry only logs)
-PYTHONPATH=backend uv run --project backend python -m evals.generate [--dry]
-
-# Token count of each tool's fixed result (one-off; needs ANTHROPIC_API_KEY; from repo root)
-PYTHONPATH=backend uv run --project backend python -m evals.tool_tokens
-
-# Langfuse model prices (once per Langfuse project, idempotent; needs LANGFUSE_* keys; from repo root)
-PYTHONPATH=backend uv run --project backend python -m observability.prices
-```
-
-- The shell keeps its working directory. Before switching area, run `cd "$CLAUDE_PROJECT_DIR"`.
-- Update this section whenever a command changes.
-
 ## Product rules (non-negotiable)
 
 Enforce in code (filters, validators, tests), never only in the prompt.
@@ -51,8 +18,8 @@ Enforce in code (filters, validators, tests), never only in the prompt.
    - `salesStatus` is not in {`SOLD_OUT`, `NOT_AVAILABLE`, `WAITING_LIST`} **and** `seatsLeft > 0`.
 
    Never show those three statuses (even if `seatsLeft > 0`) or departures starting before **Demo today**. Filter in the search layer, before anything reaches the LLM or UI.
-2. **Zero results is never a dead end.** If strict search returns nothing, relax one constraint at a time (never chained), only dates then destination (ADR-0017), by dropping it and ranking by distance to it. Return up to 2 labelled alternatives ("Keep X, change Y"); if none, say so and suggest which filter to remove. Never relax rule 1.
-3. **Start from the current search state.** Text, dates and filters from the search page are the initial state; the user never repeats them. Every message typed in the bar goes to the LLM, which updates the state (text, destination, dates) instead of using it as raw text (ADR-0016).
+2. **Zero results is never a dead end.** If strict search returns nothing, relax one constraint at a time (never chained), only dates then destination (ADR-0016), by dropping it and ranking by distance to it. Return up to 2 labelled alternatives ("Keep X, change Y"); if none, say so and suggest which filter to remove. Never relax rule 1.
+3. **Start from the current search state.** Text, dates and filters from the search page are the initial state; the user never repeats them. Every message typed in the bar goes to the LLM, which updates the state (text, destination, dates) instead of using it as raw text (ADR-0015).
 4. **Refinements accumulate.** "Only trips with a cooking class" then "I only have 19–24 October" → both apply. Dates carry a `date_mode`: `fit` (the whole departure inside the window, default for exact days) or `start` (only the start date, for vague dates). State is explicit and structured (`SearchState`), not hidden in chat history.
 5. **Never invent trips, prices, dates or availability.** Everything shown comes from the data. The LLM interprets intent and explains; tools retrieve and filter.
 
@@ -62,7 +29,9 @@ Enforce in code (filters, validators, tests), never only in the prompt.
 
 - `backend/` — search, agent, FAQ, API. Details in `.claude/rules/backend.md`.
 - `frontend/` — Streamlit app: one-column search page whose bar is the assistant input. Talks to the backend only through the API. Details in `.claude/rules/frontend.md`.
-- `evals/` — repo root: multi-turn conversations with expected search state / results, the runner (`evals/run.py`). Run results live in Langfuse, not the repo (ADR-0012).
+- `evals/` — repo root: multi-turn conversations with expected search state / results, the runner (`evals/run.py`). Run results live in Langfuse, not the repo (ADR-0012). Details in `.claude/rules/evals.md` and `docs/evals.md`.
+- `deploy/` + `compose.yaml` — Cloud Run service definition (ADR-0013) and local Docker compose (backend + frontend).
+- Python conventions: `.claude/rules/python.md`.
 - `docs/` — ADRs in `docs/adr/`, design notes, trade-offs.
 - `data/` — read-only source data. Never rewrite these files.
   - `trips.json` — `travels[]`: 50 trips (title, destination, continent, days, travel style/types, mood scores, itinerary, rating). Each has `tours[]`: 10 departures (`startingDate`, `endingDate`, `priceEur`, `basePriceEur`, `salesStatus`, `seatsLeft`, `ageBand`, …). In code, a "tour" is a **departure**.

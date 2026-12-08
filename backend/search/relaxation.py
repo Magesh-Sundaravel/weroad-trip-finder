@@ -11,7 +11,7 @@ from search.state import SearchState
 MAX_ALTERNATIVES = 2
 HITS_PER_ALTERNATIVE = 3
 
-# Only these are offered as alternatives, in this order (ADR-0017); the others
+# Only these are offered as alternatives, in this order (ADR-0016); the others
 # stay in `_CANDIDATES` so `kept` and labels remain complete.
 _RELAXED = (Constraint.DATES, Constraint.DESTINATION)
 
@@ -97,7 +97,7 @@ def _drop_destination(state: SearchState, catalog: Catalog) -> SearchState | Non
 
 
 # Priority order (ADR-0004), all 7 constraints so `kept` and labels are complete;
-# only `_RELAXED` of them is offered as an alternative (ADR-0017).
+# only `_RELAXED` of them is offered as an alternative (ADR-0016).
 # The last four have no `distance`: they rank by `sort`/default.
 _CANDIDATES: tuple[_Candidate, ...] = (
     _Candidate(

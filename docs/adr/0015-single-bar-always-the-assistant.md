@@ -1,7 +1,7 @@
-# 0016. One bar, always the assistant
+# 0015. One bar, always the assistant
 
 ## Context
-ADR-0015 sent a new bar text through the LLM, but kept a second mode behind **Refine with AI**: in normal mode the bar was a replacement query (it cleared `text`), in assistant mode a refinement message. Both ran the same LLM call. Typing "I only have 19-24 October" in normal mode wiped "cooking class" instead of adding to it (rule 4), and the button was redundant once the bar already used the LLM.
+An earlier design sent a new bar text through the LLM, but kept a second mode behind **Refine with AI**: in normal mode the bar was a replacement query (it cleared `text`), in assistant mode a refinement message. Both ran the same LLM call. Typing "I only have 19-24 October" in normal mode wiped "cooking class" instead of adding to it (rule 4), and the button was redundant once the bar already used the LLM.
 
 ## Decision
 - No modes. Enter in the bar, or Search with a non-empty bar, sends the text to `/chat` with the stored state, the Page fields (dates, filters) and the history. The LLM decides if it is a refinement, a change or a new search.
