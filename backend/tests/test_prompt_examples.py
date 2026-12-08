@@ -69,7 +69,7 @@ def test_every_example_tool_call_is_valid_against_the_real_tool(
 
 
 @pytest.mark.parametrize("version", VERSIONS)
-def test_zero_result_example_really_has_two_alternatives(
+def test_zero_result_example_really_has_the_destination_alternative(
     catalog: Catalog, version: str
 ) -> None:
     settings = Settings(_env_file=None)
@@ -86,7 +86,6 @@ def test_zero_result_example_really_has_two_alternatives(
 
     assert results["total_trips"] == 0
     assert [a["label"] for a in results["alternatives"]] == [
-        "Keep Spain, change budget",
         "Keep under €300, change destination",
     ]
 

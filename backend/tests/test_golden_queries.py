@@ -77,29 +77,10 @@ def test_beach_holiday_under_600(catalog):
     state = SearchState(travel_types=["Beach Life"], max_price=600)
     result = search(state, catalog, TODAY)
 
+    # Neither filter is relaxed (ADR-0017): no alternatives, remove-a-filter hint.
     assert result.hits == ()
-    a, b = result.alternatives
-    assert_alternative(
-        a,
-        Constraint.BUDGET,
-        "Keep Beach Life, change budget",
-        [
-            ("Albania", "2027-06-23", 1059),
-            ("Cabo Verde", "2027-02-21", 1089),
-            ("Dominican Republic", "2026-12-19", 1229),
-        ],
-    )
-    assert_alternative(
-        b,
-        Constraint.TRAVEL_TYPES,
-        "Keep under €600, change travel types",
-        [
-            ("Greece", "2026-10-17", 299),
-            ("Denmark", "2026-10-24", 339),
-            ("Poland", "2026-10-31", 299),
-        ],
-    )
-    assert_all_bookable(result)
+    assert result.alternatives == ()
+    assert result.no_results.suggest_remove == ("budget", "travel_types")
 
 
 def test_japan_in_august_2027(catalog):
@@ -138,32 +119,8 @@ def test_trip_of_5_days_or_less_in_asia(catalog):
     result = search(state, catalog, TODAY)
 
     assert result.hits == ()
-    a, b = result.alternatives
-    assert_alternative(
-        a,
-        Constraint.DURATION,
-        "Keep Asia, change duration",
-        [
-            ("Maldives", "2026-12-29", 1609),
-            ("Indonesia", "2027-01-02", 1039),
-            ("Nepal", "2026-10-28", 1429),
-        ],
-    )
-    assert [str(d.start_date) for d in a.hits[0].departures[:2]] == [
-        "2026-12-29",
-        "2027-01-06",
-    ]
-    assert_alternative(
-        b,
-        Constraint.CONTINENT,
-        "Keep up to 5 days, change continent",
-        [
-            ("Greece", "2026-10-17", 299),
-            ("Denmark", "2026-10-24", 339),
-            ("Romania", "2026-10-25", 719),
-        ],
-    )
-    assert_all_bookable(result)
+    assert result.alternatives == ()
+    assert result.no_results.suggest_remove == ("duration", "continent")
 
 
 def test_safari_under_1500(catalog):
@@ -171,26 +128,5 @@ def test_safari_under_1500(catalog):
     result = search(state, catalog, TODAY)
 
     assert result.hits == ()
-    a, b = result.alternatives
-    # Only two Safari trips are bookable, so A has two hits, not three.
-    assert_alternative(
-        a,
-        Constraint.BUDGET,
-        "Keep Safari, change budget",
-        [("South Africa", "2027-05-14", 2979), ("Tanzania", "2027-05-11", 3329)],
-    )
-    assert [str(d.start_date) for d in a.hits[0].departures[:2]] == [
-        "2027-05-14",
-        "2027-06-09",
-    ]
-    assert_alternative(
-        b,
-        Constraint.TRAVEL_TYPES,
-        "Keep under €1,500, change travel types",
-        [
-            ("Greece", "2026-10-17", 299),
-            ("Denmark", "2026-10-24", 339),
-            ("Romania", "2026-10-25", 719),
-        ],
-    )
-    assert_all_bookable(result)
+    assert result.alternatives == ()
+    assert result.no_results.suggest_remove == ("budget", "travel_types")

@@ -24,8 +24,12 @@ def trip(
 ) -> TripOut:
     return TripOut(
         title=title,
+        url="https://www.weroad.com/destinations/japan-classic",
         destination="Japan",
+        destination_label="Tokyo & Kyoto",
         number_of_days=9,
+        travel_style="Classic",
+        physical_rating="LOW",
         rating=RatingOut(value=4.8, count=120),
         departures=departures
         if departures is not None
@@ -404,7 +408,11 @@ def test_results_are_two_tabs_trips_and_departures(app: AppTest) -> None:
     assert [t.label for t in app.tabs] == ["Trips", "Departures"]
 
 
-def test_trips_tab_card_shows_facts_and_a_departure_count_not_the_departures(
+def conversation(app: AppTest):
+    return next(e for e in app.expander if e.label.startswith("Conversation"))
+
+
+def test_trips_tab_tile_shows_decision_facts_and_a_see_trip_link(
     app: AppTest,
 ) -> None:
     trips_tab = app.tabs[0]
@@ -412,11 +420,18 @@ def test_trips_tab_card_shows_facts_and_a_departure_count_not_the_departures(
 
     assert "12 trips found" in text
     assert "Japan Classic" in text
+    assert "Tokyo & Kyoto · Japan" in text
     assert "9 days" in text
     assert "4.8" in text
-    assert "From €1650" in text
-    assert "2 departures" in text
-    assert "2026-11-03" not in text
+    assert "Classic" in text and "Low effort" in text
+    assert "Next: 3 Nov 2026 - 11 Nov 2026 · 8 seats left" in text
+    assert "From  \n**€1650**" in text
+    [link] = trips_tab.get("link_button")
+    assert (link.label, link.proto.url) == (
+        "See trip",
+        "https://www.weroad.com/destinations/japan-classic",
+    )
+    assert [e.label for e in trips_tab.expander] == ["See 2 departure dates"]
 
 
 def test_trips_are_three_per_row(app: AppTest, stub: StubClient) -> None:
@@ -511,7 +526,7 @@ def test_at_most_ten_trips_are_shown_with_the_total(
     assert "25 trips found" in shown(app)
 
 
-def test_zero_results_say_so_and_offer_suggestions(
+def test_zero_results_say_so_and_show_no_remove_buttons(
     app: AppTest, stub: StubClient
 ) -> None:
     no_match(stub)
@@ -525,34 +540,8 @@ def test_zero_results_say_so_and_offer_suggestions(
     text = shown(app)
     assert "No exact match" in text
     assert not [b for b in app.button if b.key == "refine"]
-    assert [b.label for b in app.button if b.key.startswith("suggestion")] == [
-        "Remove dates"
-    ]
+    assert not [b for b in app.button if b.key.startswith("suggestion")]
     assert not stub.chat_calls
-
-
-def test_zero_results_show_each_alternative_label_once(
-    app: AppTest, stub: StubClient
-) -> None:
-    no_match(stub)
-    stub.alternatives = [
-        AlternativeOut(label="Keep Japan, change dates", results=[trip("Tokyo")]),
-        AlternativeOut(label="Keep dates, change text", results=[trip("Peru")]),
-    ]
-    stub.suggestions = [
-        "Keep Japan, change dates",
-        "Keep dates, change text",
-        "Try removing dates",
-    ]
-
-    filtered_search(app)
-
-    labels = [b.label.replace(":blue[", "").rstrip("]") for b in app.button]
-    assert labels.count("Keep Japan, change dates") == 1
-    assert labels.count("Keep dates, change text") == 1
-    assert [b.label for b in app.button if b.key.startswith("suggestion")] == [
-        "Try removing dates"
-    ]
 
 
 def two_alternatives(stub: StubClient) -> None:
@@ -591,7 +580,7 @@ def test_clicking_an_alternative_shows_only_its_trips_and_switches_without_calls
     app.button(key="alternative_0").click().run()
 
     text = shown(app)
-    assert "Tokyo Lights" in text and "from €1650" in text
+    assert "Tokyo Lights" in text and "€1650" in text
     assert "Peru Trek" not in text
     assert "Keep Japan, change dates" in app.button(key="alternative_0").label
     assert app.button(key="alternative_0").label.startswith("● ")
@@ -613,28 +602,6 @@ def test_a_new_search_resets_the_selected_alternative(
 
     assert "Tokyo Lights" not in shown(app)
     assert "Pick an option to see its trips" in shown(app)
-
-
-def test_without_suggestions_the_removable_filters_are_named(
-    app: AppTest, stub: StubClient
-) -> None:
-    no_match(stub)
-    stub.no_results = NoResultsOut(suggest_remove=["dates", "travel_types"])
-
-    filtered_search(app)
-
-    assert "Try removing: dates, travel types" in shown(app)
-
-
-def test_a_suggestion_sends_a_chat_message(app: AppTest, stub: StubClient) -> None:
-    no_match(stub)
-    stub.suggestions = ["Remove dates"]
-    filtered_search(app)
-    stub.reply_state = {"text": None, "date_mode": "fit"}
-
-    app.button(key="suggestion_0").click().run()
-
-    assert stub.chat_calls[0][2] == "Remove dates"
 
 
 def test_the_bar_is_the_only_input_and_shows_the_search_text_caption(
@@ -714,17 +681,17 @@ def test_cooking_class_then_dates_leaves_both_applied(
 def test_history_sits_in_an_open_expander_and_survives_search(
     app: AppTest, stub: StubClient
 ) -> None:
-    assert not app.expander
+    assert not [e for e in app.expander if e.label.startswith("Conversation")]
     stub.reply_state = {"text": "beach", "date_mode": "fit"}
     send(app, "hello")
 
-    assert app.expander[0].label == "Conversation (2 messages)"
-    assert app.expander[0].proto.expanded is True
+    assert conversation(app).label == "Conversation (2 messages)"
+    assert conversation(app).proto.expanded is True
     assert [m.markdown[0].value for m in app.chat_message] == ["hello", "Sure."]
 
     app.button(key="search").click().run()
 
-    assert app.expander[0].label == "Conversation (2 messages)"
+    assert conversation(app).label == "Conversation (2 messages)"
 
 
 def test_search_after_a_message_is_deterministic(
@@ -836,5 +803,17 @@ def test_a_chat_failure_shows_an_error_and_keeps_state_history_and_badges(
 
     assert app.error
     assert app.session_state["state"] == state
-    assert app.expander[0].label == "Conversation (2 messages)"
+    assert conversation(app).label == "Conversation (2 messages)"
     assert badges(app)
+
+
+def test_the_bar_hint_changes_with_each_follow_up(
+    app: AppTest, stub: StubClient
+) -> None:
+    hints = [app.text_input(key="message").placeholder]
+    for text in ("beach", "cheap"):
+        send(app, text)
+        hints.append(app.text_input(key="message").placeholder)
+
+    assert hints[0].startswith("Where to?")
+    assert len(set(hints)) == 3

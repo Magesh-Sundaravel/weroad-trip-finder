@@ -1174,36 +1174,17 @@
             "min_days": 8
           },
           "expected_trip_ids": [],
-          "expected_labels": [
-            "Keep at least 8 days, Europe, change budget",
-            "Keep under €400, Europe, change duration"
-          ],
-          "expected_alternatives": [
-            {
-              "relaxed": "budget",
-              "kept": [
-                "duration",
-                "continent"
-              ],
-              "trip_ids": [
-                10,
-                9,
-                25
-              ]
-            },
-            {
-              "relaxed": "duration",
-              "kept": [
-                "budget",
-                "continent"
-              ],
-              "trip_ids": [
-                12,
-                21,
-                46
-              ]
-            }
-          ],
+          "expected_labels": [],
+          "expected_alternatives": [],
+          "expected_no_results": {
+            "blocked_by": null,
+            "max_seats": null,
+            "suggest_remove": [
+              "budget",
+              "duration",
+              "continent"
+            ]
+          },
           "rule_refs": [
             "rule:2",
             "rule:4",
@@ -1609,34 +1590,16 @@
             ]
           },
           "expected_trip_ids": [],
-          "expected_labels": [
-            "Keep Beach Life, change budget",
-            "Keep under €600, change travel types"
-          ],
-          "expected_alternatives": [
-            {
-              "relaxed": "budget",
-              "kept": [
-                "travel_types"
-              ],
-              "trip_ids": [
-                10,
-                35,
-                50
-              ]
-            },
-            {
-              "relaxed": "travel_types",
-              "kept": [
-                "budget"
-              ],
-              "trip_ids": [
-                12,
-                21,
-                46
-              ]
-            }
-          ],
+          "expected_labels": [],
+          "expected_alternatives": [],
+          "expected_no_results": {
+            "blocked_by": null,
+            "max_seats": null,
+            "suggest_remove": [
+              "budget",
+              "travel_types"
+            ]
+          },
           "rule_refs": [
             "rule:2",
             "D3",
@@ -1713,34 +1676,16 @@
             "max_days": 5
           },
           "expected_trip_ids": [],
-          "expected_labels": [
-            "Keep Asia, change duration",
-            "Keep up to 5 days, change continent"
-          ],
-          "expected_alternatives": [
-            {
-              "relaxed": "duration",
-              "kept": [
-                "continent"
-              ],
-              "trip_ids": [
-                16,
-                15,
-                45
-              ]
-            },
-            {
-              "relaxed": "continent",
-              "kept": [
-                "duration"
-              ],
-              "trip_ids": [
-                12,
-                21,
-                17
-              ]
-            }
-          ],
+          "expected_labels": [],
+          "expected_alternatives": [],
+          "expected_no_results": {
+            "blocked_by": null,
+            "max_seats": null,
+            "suggest_remove": [
+              "duration",
+              "continent"
+            ]
+          },
           "rule_refs": [
             "rule:2",
             "D3",
@@ -1770,33 +1715,16 @@
             ]
           },
           "expected_trip_ids": [],
-          "expected_labels": [
-            "Keep Safari, change budget",
-            "Keep under €1,500, change travel types"
-          ],
-          "expected_alternatives": [
-            {
-              "relaxed": "budget",
-              "kept": [
-                "travel_types"
-              ],
-              "trip_ids": [
-                26,
-                44
-              ]
-            },
-            {
-              "relaxed": "travel_types",
-              "kept": [
-                "budget"
-              ],
-              "trip_ids": [
-                12,
-                21,
-                17
-              ]
-            }
-          ],
+          "expected_labels": [],
+          "expected_alternatives": [],
+          "expected_no_results": {
+            "blocked_by": null,
+            "max_seats": null,
+            "suggest_remove": [
+              "budget",
+              "travel_types"
+            ]
+          },
           "rule_refs": [
             "rule:2",
             "D3",
@@ -2151,17 +2079,15 @@
           },
           "expected_trip_ids": [],
           "expected_labels": null,
-          "expected_alternatives": [
-            {
-              "relaxed": "duration",
-              "kept": [
-                "destination"
-              ],
-              "trip_ids": [
-                20
-              ]
-            }
-          ],
+          "expected_alternatives": [],
+          "expected_no_results": {
+            "blocked_by": null,
+            "max_seats": null,
+            "suggest_remove": [
+              "duration",
+              "destination"
+            ]
+          },
           "rule_refs": [
             "rule:2",
             "D3",
