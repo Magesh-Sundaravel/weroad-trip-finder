@@ -121,6 +121,7 @@ def chat(client: ApiClient, message: str) -> bool:
     st.session_state.message = ""
     st.session_state.state = reply.state
     st.session_state.response = reply
+    st.session_state.pop("alternative", None)
     show_state(reply.state)
     return True
 
@@ -132,6 +133,7 @@ def run_search(client: ApiClient) -> None:
     if response is not None:
         st.session_state.state = response.state
         st.session_state.response = response
+        st.session_state.pop("alternative", None)
         st.session_state.badges = []
         st.session_state.degraded = False
 

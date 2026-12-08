@@ -474,13 +474,72 @@ def test_zero_results_say_so_and_offer_refine_with_ai(
     text = shown(app)
     assert "No exact match" in text
     assert app.button(key="refine").label == "Refine with AI"
-    assert "Peru Trek" in text
-    assert "from €1650" in text
     assert [b.label for b in app.button if b.key.startswith("suggestion")] == [
         "Keep budget, change dates",
         "Remove dates",
     ]
     assert not stub.chat_calls
+
+
+def two_alternatives(stub: StubClient) -> None:
+    no_match(stub)
+    stub.alternatives = [
+        AlternativeOut(
+            label="Keep Japan, change dates", results=[trip("Tokyo Lights")]
+        ),
+        AlternativeOut(label="Keep dates, change budget", results=[trip("Peru Trek")]),
+    ]
+
+
+def test_alternatives_are_blue_buttons_with_nothing_selected_and_a_hint(
+    app: AppTest, stub: StubClient
+) -> None:
+    two_alternatives(stub)
+
+    app.text_input(key="text").set_value("nothing").run()
+
+    assert [b.label for b in app.button if b.key.startswith("alternative")] == [
+        ":blue[Keep Japan, change dates]",
+        ":blue[Keep dates, change budget]",
+    ]
+    text = shown(app)
+    assert "Pick an option to see its trips" in text
+    assert "Tokyo Lights" not in text and "Peru Trek" not in text
+
+
+def test_clicking_an_alternative_shows_only_its_trips_and_switches_without_calls(
+    app: AppTest, stub: StubClient
+) -> None:
+    two_alternatives(stub)
+    app.text_input(key="text").set_value("nothing").run()
+    calls, state = len(stub.calls), app.session_state["state"]
+
+    app.button(key="alternative_0").click().run()
+
+    text = shown(app)
+    assert "Tokyo Lights" in text and "from €1650" in text
+    assert "Peru Trek" not in text
+    assert "Keep Japan, change dates" in app.button(key="alternative_0").label
+    assert app.button(key="alternative_0").label.startswith("● ")
+    assert not app.button(key="alternative_1").label.startswith("● ")
+    app.button(key="alternative_1").click().run()
+    assert "Peru Trek" in shown(app) and "Tokyo Lights" not in shown(app)
+    assert len(stub.calls) == calls and not stub.chat_calls
+    assert app.session_state["state"] == state
+    assert app.session_state["mode"] == "normal"
+
+
+def test_a_new_search_resets_the_selected_alternative(
+    app: AppTest, stub: StubClient
+) -> None:
+    two_alternatives(stub)
+    app.text_input(key="text").set_value("nothing").run()
+    app.button(key="alternative_0").click().run()
+
+    app.button(key="search").click().run()
+
+    assert "Tokyo Lights" not in shown(app)
+    assert "Pick an option to see its trips" in shown(app)
 
 
 def test_without_suggestions_the_removable_filters_are_named(

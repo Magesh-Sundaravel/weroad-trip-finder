@@ -17,7 +17,7 @@ Streamlit app: one-column search page whose bar can turn into the assistant inpu
 - Send the current `SearchState` + user message; render the updated state, results and reply that come back.
 - The backend is the source of truth for `SearchState`. Replace the stored state with the response; don't merge it by hand.
 - Never filter results, decide bookability or compute prices here. Show what the backend returns.
-- Show an "only N seats left" label on `ALMOST_FULL` departures, and show each alternative the backend returns when strict search found nothing, with its label ("Keep X, change Y") and the real price, date or length.
+- Show an "only N seats left" label on `ALMOST_FULL` departures, and when strict search found nothing, show each alternative the backend returns as a `:blue[...]` button with its label ("Keep X, change Y"). Nothing is selected at first (a hint says to pick one); a click (`st.session_state.alternative`, reset on every new response) shows only that alternative's trips with the real price, date or length. No backend call.
 
 ## Streamlit conventions
 - The script reruns on every interaction. Keep `SearchState`, chat history and results in `st.session_state`.

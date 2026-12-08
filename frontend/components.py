@@ -4,7 +4,7 @@ from collections.abc import Callable
 from typing import Any
 
 import streamlit as st
-from api_client import DepartureOut, SearchOut, TripOut
+from api_client import AlternativeOut, DepartureOut, SearchOut, TripOut
 
 EFFORT = {"LOW": "Low effort", "MEDIUM": "Medium effort", "HIGH": "High effort"}
 LIST_FIELDS = ("destinations", "continents", "travel_types")
@@ -140,6 +140,30 @@ def departures_tab(trips: list[TripOut], sort: str | None) -> None:
             st.markdown(f"{seats_label(d)} - €{d.price_eur}")
 
 
+def pick_alternative(index: int) -> None:
+    """Show the trips of one Alternative; no backend call."""
+    st.session_state.alternative = index
+
+
+def alternatives_block(alternatives: list[AlternativeOut]) -> None:
+    """Render one button per Alternative and the trips of the picked one."""
+    if not alternatives:
+        return
+    picked = st.session_state.get("alternative")
+    st.markdown("Pick an option to see its trips")
+    for i, alt in enumerate(alternatives):
+        mark = "● " if picked == i else ""
+        st.button(
+            f"{mark}:blue[{alt.label}]",
+            key=f"alternative_{i}",
+            on_click=pick_alternative,
+            args=(i,),
+        )
+    if picked is not None and picked < len(alternatives):
+        for trip in alternatives[picked].results:
+            trip_card(trip)
+
+
 def results(
     response: SearchOut,
     assistant: bool,
@@ -151,12 +175,9 @@ def results(
         st.markdown("**No exact match**")
         if not assistant:
             st.button("Refine with AI", key="refine", type="primary", on_click=refine)
-        alternatives = {a.label: a for a in response.alternatives}
+        alternatives_block(response.alternatives)
         for i, text in enumerate(response.suggestions):
             st.button(text, key=f"suggestion_{i}", on_click=send_message, args=(text,))
-            if text in alternatives:
-                for trip in alternatives[text].results:
-                    trip_card(trip)
         if not response.suggestions and response.no_results is not None:
             removable = ", ".join(
                 f.replace("_", " ") for f in response.no_results.suggest_remove
