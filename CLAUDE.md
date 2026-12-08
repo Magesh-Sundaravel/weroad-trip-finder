@@ -23,7 +23,7 @@ uv run --project backend pre-commit install          # once per clone
 uv run --project backend pre-commit run --all-files  # ruff, ruff-format, secrets/large-file checks, pytest
 
 # frontend (from repo root; backend must be running)
-uv run --project backend streamlit run frontend/app.py
+PYTHONPATH=backend uv run --project backend streamlit run frontend/app.py
 
 # evals (from repo root; uses the backend environment; real model + Langfuse calls)
 # Langfuse experiment on the golden set; prints the summary vs targets. Exit 0 pass, 1 Leak, 2 invalid run.

@@ -15,7 +15,10 @@ dependencies = [
 ]
 
 [tool.pytest.ini_options]
-pythonpath = [".", ".."]
+pythonpath = [".", "..", "../frontend"]
+
+[tool.uv]
+default-groups = ["dev", "frontend"]
 
 [dependency-groups]
 dev = [
@@ -23,9 +26,12 @@ dev = [
     "pytest>=9.2.0",
     "ruff>=0.17.6",
 ]
+frontend = [
+    "streamlit>=1.68.0",
+]
 
 [tool.ruff.lint]
 select = ["E", "F", "I"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["agent", "api", "catalog", "config", "evals", "faq", "main", "observability", "search"]
+known-first-party = ["agent", "api", "api_client", "catalog", "config", "evals", "faq", "main", "observability", "search"]
