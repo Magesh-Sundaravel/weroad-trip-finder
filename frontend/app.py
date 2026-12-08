@@ -8,6 +8,9 @@ import streamlit as st
 from api_client import ApiClient, ApiError, SearchOut
 from config import get_settings
 
+# the continents the catalog uses (backend/catalog/continents.py); the API has no list endpoint
+CONTINENTS = ["Africa", "America", "Asia", "Europe", "Oceania"]
+
 
 def page_fields() -> dict[str, Any]:
     """Read the widgets as the SearchState fields they own (the Page state)."""
@@ -38,7 +41,7 @@ def page_fields() -> dict[str, Any]:
         "date_mode": mode,
         "max_price": ss.get("max_price") or None,
         "max_days": ss.get("max_days") or None,
-        "confirmed_only": True if ss.get("confirmed_only") else None,
+        "continents": list(ss.get("continents", [])),
     }
 
 
@@ -89,7 +92,7 @@ def show_state(state: dict[str, Any]) -> None:
     )
     st.session_state.max_price = state.get("max_price") or 0
     st.session_state.max_days = state.get("max_days") or 0
-    st.session_state.confirmed_only = bool(state.get("confirmed_only"))
+    st.session_state.continents = list(state.get("continents") or [])
 
 
 def chat(client: ApiClient, message: str) -> bool:
@@ -154,7 +157,7 @@ def main() -> None:
 
     state = ss.get("state", {})
     assistant = ss.mode == "assistant"
-    bar, search_button, picker = st.columns([4, 1, 3])
+    bar, picker = st.columns([4, 3])
     with bar:
         if assistant:
             st.text_input(
@@ -174,8 +177,6 @@ def main() -> None:
                 label_visibility="collapsed",
                 on_change=entered,
             )
-    with search_button:
-        st.button("Search", key="search", on_click=request_search)
     with picker:
         st.date_input(
             "Departure dates",
@@ -190,12 +191,13 @@ def main() -> None:
                 if state.get("date_mode") == "start"
                 else "The whole trip must fit inside the date range."
             )
-    price, days, confirmed = st.columns(3)
-    price.number_input(
-        "Max price (EUR, 0 = any)", min_value=0, step=100, key="max_price"
-    )
-    days.number_input("Max days (0 = any)", min_value=0, step=1, key="max_days")
-    confirmed.checkbox("Confirmed departures only", key="confirmed_only")
+    with st.popover("Filters"):
+        st.number_input(
+            "Max price (EUR, 0 = any)", min_value=0, step=100, key="max_price"
+        )
+        st.number_input("Max days (0 = any)", min_value=0, step=1, key="max_days")
+        st.multiselect("Continents", CONTINENTS, key="continents")
+    st.button("Search", key="search", type="primary", on_click=request_search)
 
     response = ss.get("response")
     if assistant:

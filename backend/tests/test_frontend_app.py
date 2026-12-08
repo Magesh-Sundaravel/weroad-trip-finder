@@ -131,7 +131,9 @@ def no_match(stub: StubClient) -> None:
     stub.no_results = NoResultsOut(suggest_remove=["dates"])
 
 
-def test_one_column_layout_has_the_bar_search_dates_and_filters(app: AppTest) -> None:
+def test_one_column_layout_has_the_bar_dates_filters_and_a_primary_search(
+    app: AppTest,
+) -> None:
     assert not app.exception
     assert len(app.sidebar) == 0
     assert app.text_input(key="text").value == ""
@@ -139,7 +141,16 @@ def test_one_column_layout_has_the_bar_search_dates_and_filters(app: AppTest) ->
     assert app.date_input(key="dates").value == ()
     assert app.number_input(key="max_price").value == 0
     assert app.number_input(key="max_days").value == 0
-    assert app.checkbox(key="confirmed_only").value is False
+    assert app.multiselect(key="continents").value == []
+    assert app.multiselect(key="continents").options == [
+        "Africa",
+        "America",
+        "Asia",
+        "Europe",
+        "Oceania",
+    ]
+    assert not app.checkbox
+    assert app.button(key="search").proto.type == "primary"
     assert "Japan Classic" in shown(app)
 
 
@@ -160,7 +171,7 @@ def test_reruns_and_filter_edits_alone_never_call_the_backend(
     app.run()
     app.number_input(key="max_price").set_value(900).run()
     app.number_input(key="max_days").set_value(5).run()
-    app.checkbox(key="confirmed_only").check().run()
+    app.multiselect(key="continents").set_value(["Asia"]).run()
     app.date_input(key="dates").set_value((date(2026, 11, 1), date(2026, 11, 30))).run()
 
     assert len(stub.calls) == 1
@@ -173,7 +184,7 @@ def test_search_button_sends_text_dates_and_filters_without_the_llm(
     app.text_input(key="text").set_value("beach")
     app.number_input(key="max_price").set_value(900)
     app.number_input(key="max_days").set_value(7)
-    app.checkbox(key="confirmed_only").check()
+    app.multiselect(key="continents").set_value(["Asia", "Europe"])
     app.date_input(key="dates").set_value((date(2026, 11, 1), date(2026, 11, 30)))
     app.button(key="search").click().run()
 
@@ -182,7 +193,8 @@ def test_search_button_sends_text_dates_and_filters_without_the_llm(
     assert sent["text"] == "beach"
     assert sent["max_price"] == 900
     assert sent["max_days"] == 7
-    assert sent["confirmed_only"] is True
+    assert sent["continents"] == ["Asia", "Europe"]
+    assert "confirmed_only" not in sent
     assert sent["date_from"] == "2026-11-01"
     assert sent["date_to"] == "2026-11-30"
     assert not stub.chat_calls
@@ -195,6 +207,33 @@ def test_enter_in_the_bar_searches_once(app: AppTest, stub: StubClient) -> None:
     assert stub.calls[1]["text"] == "beach"
     app.run()
     assert len(stub.calls) == 2
+
+
+def test_search_replaces_the_stored_continents_and_clearing_removes_them(
+    app: AppTest, stub: StubClient
+) -> None:
+    stub.reply_state = {"text": None, "continents": ["Asia"], "date_mode": "fit"}
+    send(app, "Asia")
+    assert app.multiselect(key="continents").value == ["Asia"]
+
+    app.multiselect(key="continents").set_value(["Europe"])
+    app.button(key="search").click().run()
+    assert stub.calls[-1]["continents"] == ["Europe"]
+
+    app.multiselect(key="continents").set_value([])
+    app.button(key="search").click().run()
+    assert stub.calls[-1]["continents"] == []
+
+
+def test_search_keeps_a_confirmed_only_the_assistant_set(
+    app: AppTest, stub: StubClient
+) -> None:
+    stub.reply_state = {"text": None, "confirmed_only": True, "date_mode": "fit"}
+    send(app, "only confirmed")
+
+    app.button(key="search").click().run()
+
+    assert stub.calls[-1]["confirmed_only"] is True
 
 
 def test_a_filter_cleared_and_added_again_applies_on_search(
@@ -433,7 +472,7 @@ def test_a_reply_refreshes_caption_filters_dates_bar_and_results(
         "date_mode": "fit",
         "max_price": 1500,
         "max_days": 8,
-        "confirmed_only": True,
+        "continents": ["Europe"],
     }
     stub.results = [trip("Beach Escape")]
 
@@ -441,7 +480,7 @@ def test_a_reply_refreshes_caption_filters_dates_bar_and_results(
 
     assert app.number_input(key="max_price").value == 1500
     assert app.number_input(key="max_days").value == 8
-    assert app.checkbox(key="confirmed_only").value is True
+    assert app.multiselect(key="continents").value == ["Europe"]
     assert app.date_input(key="dates").value == (date(2026, 10, 19), date(2026, 10, 24))
     assert "Searching: beach" in [c.value for c in app.caption]
     assert app.text_input(key="message").value == ""
@@ -554,6 +593,18 @@ def test_change_badges_are_readable_and_never_show_text_synonyms(
     assert "coast" not in found
     assert "max_physical" not in found
     assert found.count("badge") == 5
+
+
+def test_the_continents_badge_is_readable(app: AppTest, stub: StubClient) -> None:
+    stub.reply_state = {
+        "text": None,
+        "continents": ["Asia", "Europe"],
+        "date_mode": "fit",
+    }
+
+    send(app, "Asia or Europe")
+
+    assert badges(app) == [":blue-badge[Asia, Europe]"]
 
 
 def test_badges_show_only_the_latest_change(app: AppTest, stub: StubClient) -> None:
