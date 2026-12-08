@@ -176,7 +176,9 @@ def results(
         if not assistant:
             st.button("Refine with AI", key="refine", type="primary", on_click=refine)
         alternatives_block(response.alternatives)
-        for i, text in enumerate(response.suggestions):
+        labels = {alt.label for alt in response.alternatives}
+        extra = [t for t in response.suggestions if t not in labels]
+        for i, text in enumerate(extra):
             st.button(text, key=f"suggestion_{i}", on_click=send_message, args=(text,))
         if not response.suggestions and response.no_results is not None:
             removable = ", ".join(

@@ -475,10 +475,33 @@ def test_zero_results_say_so_and_offer_refine_with_ai(
     assert "No exact match" in text
     assert app.button(key="refine").label == "Refine with AI"
     assert [b.label for b in app.button if b.key.startswith("suggestion")] == [
-        "Keep budget, change dates",
-        "Remove dates",
+        "Remove dates"
     ]
     assert not stub.chat_calls
+
+
+def test_zero_results_show_each_alternative_label_once(
+    app: AppTest, stub: StubClient
+) -> None:
+    no_match(stub)
+    stub.alternatives = [
+        AlternativeOut(label="Keep Japan, change dates", results=[trip("Tokyo")]),
+        AlternativeOut(label="Keep dates, change text", results=[trip("Peru")]),
+    ]
+    stub.suggestions = [
+        "Keep Japan, change dates",
+        "Keep dates, change text",
+        "Try removing dates",
+    ]
+
+    app.text_input(key="text").set_value("nothing").run()
+
+    labels = [b.label.replace(":blue[", "").rstrip("]") for b in app.button]
+    assert labels.count("Keep Japan, change dates") == 1
+    assert labels.count("Keep dates, change text") == 1
+    assert [b.label for b in app.button if b.key.startswith("suggestion")] == [
+        "Try removing dates"
+    ]
 
 
 def two_alternatives(stub: StubClient) -> None:
