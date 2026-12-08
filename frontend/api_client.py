@@ -85,6 +85,18 @@ class SearchOut(BaseModel):
     suggestions: list[str] = []
 
 
+class ChatOut(SearchOut):
+    """A `/chat` response: the search output plus the reply.
+
+    Attributes:
+        message: The assistant's reply text.
+        degraded: True when the turn failed and the message is the fixed fallback.
+    """
+
+    message: str
+    degraded: bool
+
+
 class ApiClient:
     """Calls the backend over HTTP.
 
@@ -117,3 +129,30 @@ class ApiClient:
             return SearchOut.model_validate(response.json())
         except (httpx.HTTPError, ValueError) as exc:
             raise ApiError(f"Search failed: {exc}") from exc
+
+    def chat(
+        self, state: dict[str, Any], history: list[dict[str, str]], message: str
+    ) -> ChatOut:
+        """Send one chat message with the stored state and the visible history.
+
+        Args:
+            state: The stored SearchState, JSON-ready.
+            history: Visible messages before this one, as role/text dicts.
+            message: The new user message.
+
+        Returns:
+            The reply, the new state and the results.
+
+        Raises:
+            ApiError: The call failed, timed out or the backend returned an error.
+        """
+        try:
+            response = httpx.post(
+                f"{self._base_url}/chat",
+                json={"state": state, "history": history, "message": message},
+                timeout=TIMEOUT_SECONDS,
+            )
+            response.raise_for_status()
+            return ChatOut.model_validate(response.json())
+        except (httpx.HTTPError, ValueError) as exc:
+            raise ApiError(f"Chat failed: {exc}") from exc
