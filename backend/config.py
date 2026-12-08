@@ -23,6 +23,7 @@ class Settings(BaseSettings):
         langfuse_public_key: Langfuse project public key.
         langfuse_secret_key: Langfuse project secret key; never printed.
         langfuse_base_url: Langfuse server (EU cloud by default).
+        api_url: Backend address the frontend calls.
     """
 
     model_config = SettingsConfigDict(env_file=REPO_ROOT / ".env", extra="ignore")
@@ -37,6 +38,7 @@ class Settings(BaseSettings):
     langfuse_public_key: str | None = None
     langfuse_secret_key: SecretStr | None = None
     langfuse_base_url: str = "https://cloud.langfuse.com"
+    api_url: str = "http://localhost:8000"
 
 
 @lru_cache

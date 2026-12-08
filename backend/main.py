@@ -32,3 +32,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 app = FastAPI(title="WeRoad trip finder", lifespan=lifespan)
 app.include_router(router)
+
+
+@app.get("/health")
+def health() -> dict[str, str]:
+    """Return 200 once the lifespan has run (catalog loaded)."""
+    return {"status": "ok"}

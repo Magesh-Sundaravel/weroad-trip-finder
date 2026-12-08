@@ -151,3 +151,10 @@ def test_demo_today_comes_from_settings(monkeypatch: pytest.MonkeyPatch) -> None
 
     assert body["total_trips"] == 0
     assert body["results"] == []
+
+
+def test_health_returns_200_once_started(client: TestClient) -> None:
+    response = client.get("/health")
+
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok"}
