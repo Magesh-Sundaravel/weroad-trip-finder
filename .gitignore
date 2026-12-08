@@ -20,3 +20,4 @@ wheels/
 
 # Local legacy JSONL traces, no longer written (ADR-0012)
 /traces/
+evals/results/
