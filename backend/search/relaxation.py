@@ -11,6 +11,10 @@ from search.state import SearchState
 MAX_ALTERNATIVES = 2
 HITS_PER_ALTERNATIVE = 3
 
+# Only these are offered as alternatives, in this order (ADR-0017); the others
+# stay in `_CANDIDATES` so `kept` and labels remain complete.
+_RELAXED = (Constraint.DATES, Constraint.DESTINATION)
+
 _Distance = Callable[[Trip, Departure, SearchState], int]
 
 
@@ -92,7 +96,8 @@ def _drop_destination(state: SearchState, catalog: Catalog) -> SearchState | Non
     )
 
 
-# Priority order (ADR-0004), all 7 constraints so `kept` and labels are complete.
+# Priority order (ADR-0004), all 7 constraints so `kept` and labels are complete;
+# only `_RELAXED` of them is offered as an alternative (ADR-0017).
 # The last four have no `distance`: they rank by `sort`/default.
 _CANDIDATES: tuple[_Candidate, ...] = (
     _Candidate(
@@ -184,10 +189,11 @@ def relax(state: SearchState, catalog: Catalog, today: date) -> tuple[Alternativ
     """Return up to 2 alternatives, each dropping exactly one constraint.
 
     Call only when the strict search is empty. Candidates run in priority
-    order; unset ones are skipped; a candidate with no results, or whose full
-    set of trip ids equals an already kept alternative's, is skipped; the first
-    2 kept are returned. Rule 1 and every non-relaxable field stay applied,
-    because the relaxed state only clears the candidate's own fields.
+    order; unset ones and constraints outside `_RELAXED` are skipped; a candidate
+    with no results, or whose full set of trip ids equals an already kept
+    alternative's, is skipped; the first 2 kept are returned. Rule 1 and every
+    non-relaxable field stay applied, because the relaxed state only clears the
+    candidate's own fields.
 
     Args:
         state: The strict search state.
@@ -201,6 +207,8 @@ def relax(state: SearchState, catalog: Catalog, today: date) -> tuple[Alternativ
     alternatives: list[Alternative] = []
     seen: set[frozenset[int]] = set()
     for candidate in active:
+        if candidate.constraint not in _RELAXED:
+            continue
         relaxed = candidate.drop(state, catalog)
         if relaxed is None:
             continue

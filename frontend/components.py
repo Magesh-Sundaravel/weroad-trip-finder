@@ -1,6 +1,5 @@
 """Render helpers: trip cards, the zero-results block, history and Change badges. They show what the backend returned."""
 
-from collections.abc import Callable
 from typing import Any
 
 import streamlit as st
@@ -163,20 +162,11 @@ def alternatives_block(alternatives: list[AlternativeOut]) -> None:
             trip_card(trip)
 
 
-def results(response: SearchOut, send_message: Callable[[str], None]) -> None:
-    """Render trips, or the no-match prompt with Alternatives and Suggestions."""
+def results(response: SearchOut) -> None:
+    """Render trips, or the no-match prompt with its Alternatives."""
     if not response.results:
         st.markdown("**No exact match**")
         alternatives_block(response.alternatives)
-        labels = {alt.label for alt in response.alternatives}
-        extra = [t for t in response.suggestions if t not in labels]
-        for i, text in enumerate(extra):
-            st.button(text, key=f"suggestion_{i}", on_click=send_message, args=(text,))
-        if not response.suggestions and response.no_results is not None:
-            removable = ", ".join(
-                f.replace("_", " ") for f in response.no_results.suggest_remove
-            )
-            st.markdown(f"Try removing: {removable}")
         return
     shown = response.results[:10]
     trips, departures = st.tabs(["Trips", "Departures"])

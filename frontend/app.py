@@ -11,6 +11,14 @@ from config import get_settings
 # the continents the catalog uses (backend/catalog/continents.py); the API has no list endpoint
 CONTINENTS = ["Africa", "America", "Asia", "Europe", "Oceania"]
 
+# bar hints: the first for a fresh search, then one per follow-up, cycling
+HINTS = [
+    "Where to? Tell me dates, budget, interests…",
+    "Want to narrow it down? Add a budget, a trip length or a mood…",
+    "Anything else? Try a travel style, a group size or other dates…",
+    "Not quite right? Say what to change, or ask about a trip…",
+]
+
 
 def page_fields() -> dict[str, Any]:
     """Read the widgets as the SearchState fields they own (the Page state)."""
@@ -51,11 +59,6 @@ def search(client: ApiClient, state: dict[str, Any]) -> SearchOut | None:
     except ApiError as exc:
         st.error(str(exc))
         return None
-
-
-def send_message(text: str) -> None:
-    """Park a message; `main` sends it to `/chat`."""
-    st.session_state.pending_message = text
 
 
 def request_search() -> None:
@@ -135,7 +138,7 @@ def main() -> None:
     client = ss.client
 
     action = ss.pop("action", None)
-    message = ss.pop("pending_message", None)
+    message = None
     if action:
         message = (ss.get("message") or "").strip() or None
     if message:
@@ -149,7 +152,7 @@ def main() -> None:
         st.text_input(
             "Message",
             key="message",
-            placeholder="Where to? Tell me dates, budget, interests…",
+            placeholder=HINTS[len(ss.get("history", [])) // 2 % len(HINTS)],
             label_visibility="collapsed",
             on_change=entered,
         )
@@ -182,7 +185,7 @@ def main() -> None:
         ss.get("history", []), ss.get("badges", []), ss.get("degraded", False)
     )
     if response is not None:
-        components.results(response, send_message)
+        components.results(response)
 
 
 main()

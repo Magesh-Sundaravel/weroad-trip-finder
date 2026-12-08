@@ -67,8 +67,8 @@ def test_prompt_maps_latin_america_to_its_destinations(catalog: Catalog) -> None
     ) in prompt
 
 
-def test_default_prompt_version_is_v7() -> None:
-    assert Settings(_env_file=None).prompt_version == "v7"
+def test_default_prompt_version_is_v8() -> None:
+    assert Settings(_env_file=None).prompt_version == "v8"
 
 
 def test_v4_prompt_makes_clear_the_only_unset_and_v3_does_not_say_so(
@@ -170,3 +170,13 @@ def test_v7_prompt_is_v4_plus_seats_close_synonyms_and_length_rules(
     assert "sets `max_days` only, not `min_days`" in v7
     assert "is the only way to unset a field" in v7
     assert "$" not in v7
+
+
+def test_v8_prompt_limits_empty_results_to_dates_then_destination(
+    catalog: Catalog,
+) -> None:
+    v8 = render_system_prompt(catalog, "v8")
+
+    assert "drop the dates, then drop the destination" in v8
+    assert "still no trips even without the dates" in v8
+    assert "$" not in v8

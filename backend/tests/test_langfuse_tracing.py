@@ -1,4 +1,5 @@
 import asyncio
+from datetime import date
 from typing import Any
 
 import anthropic
@@ -139,7 +140,12 @@ _TOOLS_THEN_TEXT = (
         ),
     ),
 )
-_JAPAN_UNDER_100 = SearchState(destinations=["Japan"], max_price=100)
+_JAPAN_IN_AUGUST = SearchState(
+    destinations=["Japan"],
+    date_from=date(2027, 8, 1),
+    date_to=date(2027, 8, 31),
+    date_mode="start",
+)
 
 
 def _children(root: FakeObservation, as_type: str) -> list[FakeObservation]:
@@ -151,7 +157,7 @@ def test_each_llm_call_is_a_generation_with_the_undated_model_and_usage(
 ) -> None:
     langfuse = FakeLangfuse()
 
-    _run(agent, langfuse, *_TOOLS_THEN_TEXT, state=_JAPAN_UNDER_100)
+    _run(agent, langfuse, *_TOOLS_THEN_TEXT, state=_JAPAN_IN_AUGUST)
 
     [root] = langfuse.roots
     generations = _children(root, "generation")
@@ -177,7 +183,7 @@ def test_each_tool_call_is_an_observation_and_a_rejected_one_is_an_error(
 ) -> None:
     langfuse = FakeLangfuse()
 
-    _run(agent, langfuse, *_TOOLS_THEN_TEXT, state=_JAPAN_UNDER_100)
+    _run(agent, langfuse, *_TOOLS_THEN_TEXT, state=_JAPAN_IN_AUGUST)
 
     [root] = langfuse.roots
     bad, good = _children(root, "tool")
@@ -203,7 +209,7 @@ def test_the_turn_span_carries_the_turn_input_output_and_metadata(
         langfuse,
         *_TOOLS_THEN_TEXT,
         message="at least 5 days",
-        state=_JAPAN_UNDER_100,
+        state=_JAPAN_IN_AUGUST,
     )
 
     [root] = langfuse.roots
@@ -211,7 +217,7 @@ def test_the_turn_span_carries_the_turn_input_output_and_metadata(
     assert (root.fields["name"], root.ended) == ("chat-turn", True)
     assert root.fields["input"] == {
         "message": "at least 5 days",
-        "state_before": _JAPAN_UNDER_100.model_dump(mode="json"),
+        "state_before": _JAPAN_IN_AUGUST.model_dump(mode="json"),
     }
     assert root.fields["output"] == {
         "message": "Nothing that cheap; here are alternatives.",
@@ -222,7 +228,7 @@ def test_the_turn_span_carries_the_turn_input_output_and_metadata(
     assert response.alternatives
     assert metadata == {
         "turn_id": response.turn_id,
-        "prompt_version": "v7",
+        "prompt_version": "v8",
         "requested_model": "claude-haiku-5-5",
         "answered_model": "claude-haiku-5-5-20261201",
         "effort": "low",
@@ -304,7 +310,7 @@ class HalfBrokenLangfuse:
 
 @pytest.mark.parametrize("langfuse", [BrokenLangfuse(), HalfBrokenLangfuse()])
 def test_a_langfuse_failure_never_fails_the_turn(agent: Agent, langfuse: Any) -> None:
-    result = _run(agent, langfuse, *_TOOLS_THEN_TEXT, state=_JAPAN_UNDER_100)
+    result = _run(agent, langfuse, *_TOOLS_THEN_TEXT, state=_JAPAN_IN_AUGUST)
 
     assert result.degraded_reason is None
     assert result.response.message == "Nothing that cheap; here are alternatives."

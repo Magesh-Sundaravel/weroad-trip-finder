@@ -511,7 +511,7 @@ def test_at_most_ten_trips_are_shown_with_the_total(
     assert "25 trips found" in shown(app)
 
 
-def test_zero_results_say_so_and_offer_suggestions(
+def test_zero_results_say_so_and_show_no_remove_buttons(
     app: AppTest, stub: StubClient
 ) -> None:
     no_match(stub)
@@ -525,34 +525,8 @@ def test_zero_results_say_so_and_offer_suggestions(
     text = shown(app)
     assert "No exact match" in text
     assert not [b for b in app.button if b.key == "refine"]
-    assert [b.label for b in app.button if b.key.startswith("suggestion")] == [
-        "Remove dates"
-    ]
+    assert not [b for b in app.button if b.key.startswith("suggestion")]
     assert not stub.chat_calls
-
-
-def test_zero_results_show_each_alternative_label_once(
-    app: AppTest, stub: StubClient
-) -> None:
-    no_match(stub)
-    stub.alternatives = [
-        AlternativeOut(label="Keep Japan, change dates", results=[trip("Tokyo")]),
-        AlternativeOut(label="Keep dates, change text", results=[trip("Peru")]),
-    ]
-    stub.suggestions = [
-        "Keep Japan, change dates",
-        "Keep dates, change text",
-        "Try removing dates",
-    ]
-
-    filtered_search(app)
-
-    labels = [b.label.replace(":blue[", "").rstrip("]") for b in app.button]
-    assert labels.count("Keep Japan, change dates") == 1
-    assert labels.count("Keep dates, change text") == 1
-    assert [b.label for b in app.button if b.key.startswith("suggestion")] == [
-        "Try removing dates"
-    ]
 
 
 def two_alternatives(stub: StubClient) -> None:
@@ -613,28 +587,6 @@ def test_a_new_search_resets_the_selected_alternative(
 
     assert "Tokyo Lights" not in shown(app)
     assert "Pick an option to see its trips" in shown(app)
-
-
-def test_without_suggestions_the_removable_filters_are_named(
-    app: AppTest, stub: StubClient
-) -> None:
-    no_match(stub)
-    stub.no_results = NoResultsOut(suggest_remove=["dates", "travel_types"])
-
-    filtered_search(app)
-
-    assert "Try removing: dates, travel types" in shown(app)
-
-
-def test_a_suggestion_sends_a_chat_message(app: AppTest, stub: StubClient) -> None:
-    no_match(stub)
-    stub.suggestions = ["Remove dates"]
-    filtered_search(app)
-    stub.reply_state = {"text": None, "date_mode": "fit"}
-
-    app.button(key="suggestion_0").click().run()
-
-    assert stub.chat_calls[0][2] == "Remove dates"
 
 
 def test_the_bar_is_the_only_input_and_shows_the_search_text_caption(
@@ -838,3 +790,15 @@ def test_a_chat_failure_shows_an_error_and_keeps_state_history_and_badges(
     assert app.session_state["state"] == state
     assert app.expander[0].label == "Conversation (2 messages)"
     assert badges(app)
+
+
+def test_the_bar_hint_changes_with_each_follow_up(
+    app: AppTest, stub: StubClient
+) -> None:
+    hints = [app.text_input(key="message").placeholder]
+    for text in ("beach", "cheap"):
+        send(app, text)
+        hints.append(app.text_input(key="message").placeholder)
+
+    assert hints[0].startswith("Where to?")
+    assert len(set(hints)) == 3
