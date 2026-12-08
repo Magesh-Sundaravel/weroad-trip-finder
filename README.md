@@ -4,7 +4,7 @@ A conversational search assistant for WeRoad's trip search page. It starts from 
 
 **Why:** many users don't know what they want yet, and many text searches return zero results even when matching trips exist.
 
-> **Status:** the search, the agent, the API, Langfuse tracing, the eval runner, the Streamlit frontend and the Cloud Run deploy definition are built.
+> **Status:** the search, the agent, the API, Langfuse tracing, the eval runner, the Streamlit frontend and the Cloud Run deploy definition are built. The live Cloud Run deploy is pending, so the links below are placeholders.
 
 ## Links
 
