@@ -61,7 +61,7 @@ Enforce in code (filters, validators, tests), never only in the prompt.
 **The LLM updates state, code executes search.** The model outputs a structured `SearchState` diff via tool calls; the search module is pure, deterministic and unit-testable.
 
 - `backend/` — search, agent, FAQ, API. Details in `.claude/rules/backend.md`.
-- `frontend/` — Streamlit app: search page + assistant panel. Talks to the backend only through the API. Details in `.claude/rules/frontend.md`.
+- `frontend/` — Streamlit app: one-column search page whose bar can become the assistant input. Talks to the backend only through the API. Details in `.claude/rules/frontend.md`.
 - `evals/` — repo root: multi-turn conversations with expected search state / results, the runner (`evals/run.py`). Run results live in Langfuse, not the repo (ADR-0012).
 - `docs/` — ADRs in `docs/adr/`, design notes, trade-offs.
 - `data/` — read-only source data. Never rewrite these files.

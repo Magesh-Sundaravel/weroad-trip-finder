@@ -5,11 +5,11 @@ paths:
 
 # Frontend (Streamlit)
 
-Streamlit app: search page + assistant panel. Functional over polished. Runs in the backend uv environment.
+Streamlit app: one-column search page whose bar can turn into the assistant input. Functional over polished. Runs in the backend uv environment.
 
 ## Layout
 - `frontend/app.py` — entry point and page layout
-- `frontend/components.py` — render helpers (trip cards, filters, chat)
+- `frontend/components.py` — render helpers (trip cards, history expander, Change badges)
 - `frontend/api_client.py` — `httpx` wrappers for the backend; nothing else calls the API
 
 ## Contract with the backend
@@ -21,8 +21,11 @@ Streamlit app: search page + assistant panel. Functional over polished. Runs in 
 
 ## Streamlit conventions
 - The script reruns on every interaction. Keep `SearchState`, chat history and results in `st.session_state`.
-- Call the backend only on first page load (to send the initial search state), when the user sends a message, or when they change a filter. Never on every rerun.
-- Filters in `st.sidebar`, chat with `st.chat_message` / `st.chat_input`, results as cards with `st.columns` / `st.container`.
+- Call the backend only on first page load (to send the initial search state), on Search button or Enter in the bar (`/search`, never the LLM), or when the user sends an assistant message (`/chat`). Editing filters or dates alone, **Refine with AI** and **Back to normal search** never call it. Never on every rerun.
+- One column, no `st.sidebar`, no side panel: a row with the bar (`st.text_input`), Search button and date range picker (`YYYY-MM-DD`); a row of max price, max days, confirmed only; history in an `st.expander` (open in assistant mode, collapsed otherwise, kept for the session); results as cards with `st.columns` / `st.container`.
+- The bar is always a text input (a chat input can't sit in a row). Assistant mode only changes its placeholder, what Enter does and the controls around it. Show the search text as a "Searching:" caption in assistant mode.
+- Search replaces only the Page state fields of the stored state. Dates the user changed get `date_mode` `start`; clearing both resets it to `fit`. The date note under the picker follows the stored `date_mode` and is hidden with no dates.
+- Change badges are readable values computed from the state diff (`components.change_badges`); never show internal fields such as text synonyms.
 - Backend URL from `get_settings()` in `backend/config.py` (`API_URL`), never hardcoded. Importing `config` is the one allowed backend import.
 - Show a spinner during backend calls and `st.error` on failure.
 - No custom CSS or extra UI libraries. Ask before adding a dependency.

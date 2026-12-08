@@ -1,4 +1,4 @@
-"""Render helpers: trip cards and the zero-results block. They show what the backend returned."""
+"""Render helpers: trip cards, the zero-results block, history and Change badges. They show what the backend returned."""
 
 from collections.abc import Callable
 from typing import Any
@@ -6,42 +6,66 @@ from typing import Any
 import streamlit as st
 from api_client import DepartureOut, SearchOut, TripOut
 
-NO_MATCH_MESSAGE = "I found no exact match for my search. Please help me find trips."
+EFFORT = {"LOW": "Low effort", "MEDIUM": "Medium effort", "HIGH": "High effort"}
+LIST_FIELDS = ("destinations", "continents", "travel_types")
+VALUE_FORMATS = {
+    "date_from": "From {}",
+    "date_to": "Until {}",
+    "min_days": "Min {} days",
+    "max_days": "Max {} days",
+    "min_price": "Min €{}",
+    "max_price": "Max €{}",
+    "travelers": "Travelers: {}",
+    "age": "Age {}",
+    "sort": "Sort by {}",
+}
+FLAG_LABELS = {"confirmed_only": "Confirmed only", "private_room": "Private room"}
 
 
-def changed_fields(before: dict[str, Any], after: dict[str, Any]) -> list[str]:
-    """Return the SearchState fields whose value differs; unset and empty are equal."""
+def change_badges(before: dict[str, Any], after: dict[str, Any]) -> list[str]:
+    """Return readable labels for the SearchState fields the turn set or changed.
 
-    def unset(value: Any) -> Any:
-        return None if value in (None, [], {}) else value
+    Internal fields (text synonyms, date mode) and fields that were cleared get none.
+    """
 
-    return sorted(
-        field
-        for field in before.keys() | after.keys()
-        if unset(before.get(field)) != unset(after.get(field))
-    )
+    def changed(field: str) -> Any:
+        value = after.get(field)
+        return None if value in (None, [], {}) or value == before.get(field) else value
+
+    badges = [changed("text")]
+    badges += [", ".join(changed(f) or []) for f in LIST_FIELDS]
+    badges += [
+        mood.capitalize()
+        for mood, score in (after.get("moods") or {}).items()
+        if (before.get("moods") or {}).get(mood) != score
+    ]
+    badges += [EFFORT.get(changed("max_physical"))]
+    badges += [
+        VALUE_FORMATS[f].format(changed(f)) if changed(f) is not None else None
+        for f in VALUE_FORMATS
+    ]
+    badges += [label for f, label in FLAG_LABELS.items() if changed(f) is True]
+    return [b for b in badges if b]
 
 
-def chat_panel(
+def chat_history(
     history: list[dict[str, str]],
     badges: list[str],
     degraded: bool,
-    send_message: Callable[[str], None],
+    expanded: bool,
 ) -> None:
-    """Render the chat history, the last reply's Change badges and the input."""
-    for i, entry in enumerate(history):
-        with st.chat_message(entry["role"]):
-            if degraded and i == len(history) - 1:
-                st.warning(entry["text"])
-            else:
-                st.markdown(entry["text"])
-    if badges:
-        st.markdown(" ".join(f":blue-badge[{b.replace('_', ' ')}]" for b in badges))
-    st.chat_input(
-        "Ask the assistant",
-        key="chat_input",
-        on_submit=lambda: send_message(st.session_state.chat_input),
-    )
+    """Render the conversation in an expander, with the last reply's Change badges."""
+    if not history:
+        return
+    with st.expander(f"Conversation ({len(history)} messages)", expanded=expanded):
+        for i, entry in enumerate(history):
+            with st.chat_message(entry["role"]):
+                if degraded and i == len(history) - 1:
+                    st.warning(entry["text"])
+                else:
+                    st.markdown(entry["text"])
+        if badges:
+            st.markdown(" ".join(f":blue-badge[{b}]" for b in badges))
 
 
 def departure_line(departure: DepartureOut) -> str:
@@ -71,16 +95,17 @@ def trip_card(trip: TripOut) -> None:
             st.markdown(f"- {departure_line(departure)}")
 
 
-def results(response: SearchOut, send_message: Callable[[str], None]) -> None:
+def results(
+    response: SearchOut,
+    assistant: bool,
+    refine: Callable[[], None],
+    send_message: Callable[[str], None],
+) -> None:
     """Render trips, or the no-match prompt with Alternatives and Suggestions."""
     if not response.results:
-        st.markdown("**No exact match — ask the assistant**")
-        st.button(
-            "Ask the assistant",
-            key="no_match",
-            on_click=send_message,
-            args=(NO_MATCH_MESSAGE,),
-        )
+        st.markdown("**No exact match**")
+        if not assistant:
+            st.button("Refine with AI", key="refine", type="primary", on_click=refine)
         alternatives = {a.label: a for a in response.alternatives}
         for i, text in enumerate(response.suggestions):
             st.button(text, key=f"suggestion_{i}", on_click=send_message, args=(text,))
