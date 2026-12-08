@@ -2,11 +2,13 @@ from datetime import date
 from typing import Any
 
 import pytest
+from components import NO_MATCH_MESSAGE
 from streamlit.testing.v1 import AppTest
 
 from api_client import (
     AlternativeOut,
     ApiError,
+    ChatOut,
     DepartureOut,
     NoResultsOut,
     RatingOut,
@@ -58,6 +60,27 @@ class StubClient:
         self.alternatives: list[AlternativeOut] = []
         self.no_results: NoResultsOut | None = None
         self.suggestions: list[str] = []
+        self.chat_calls: list[tuple[dict[str, Any], list[dict[str, str]], str]] = []
+        self.reply_state: dict[str, Any] = {}
+        self.reply_message = "Sure."
+        self.degraded = False
+
+    def chat(
+        self, state: dict[str, Any], history: list[dict[str, str]], message: str
+    ) -> ChatOut:
+        if self.fail:
+            raise ApiError("backend down")
+        self.chat_calls.append((state, history, message))
+        return ChatOut(
+            state=self.reply_state,
+            results=self.results,
+            total_trips=self.total,
+            alternatives=self.alternatives,
+            no_results=self.no_results,
+            suggestions=self.suggestions,
+            message=self.reply_message,
+            degraded=self.degraded,
+        )
 
     def search(self, state: dict[str, Any]) -> SearchOut:
         if self.fail:
@@ -200,7 +223,7 @@ def test_zero_results_show_the_no_match_prompt_and_its_button(
 
     assert any("No exact match — ask the assistant" in m.value for m in app.markdown)
     app.button(key="no_match").click().run()
-    assert app.session_state["pending_message"]
+    assert stub.chat_calls[0][2] == NO_MATCH_MESSAGE
 
 
 def test_alternatives_show_their_label_and_real_trips(
@@ -244,4 +267,154 @@ def test_a_suggestion_button_sends_its_text(app: AppTest, stub: StubClient) -> N
     app.text_input(key="text").set_value("nothing").run()
     app.button(key="suggestion_0").click().run()
 
-    assert app.session_state["pending_message"] == "Remove dates"
+    assert stub.chat_calls[0][2] == "Remove dates"
+
+
+def send(app: AppTest, message: str) -> None:
+    app.chat_input[0].set_value(message).run()
+
+
+def test_a_message_calls_chat_and_the_reply_state_replaces_the_page(
+    app: AppTest, stub: StubClient
+) -> None:
+    stub.reply_state = {
+        "text": "beach",
+        "date_from": "2026-10-19",
+        "date_to": "2026-10-24",
+        "date_mode": "fit",
+        "max_price": 1500,
+        "confirmed_only": True,
+    }
+
+    send(app, "beach in october under 1500")
+
+    state, history, message = stub.chat_calls[0]
+    assert message == "beach in october under 1500"
+    assert history == []
+    assert state["text"] is None
+    assert app.session_state["state"] == stub.reply_state
+    assert app.text_input(key="text").value == "beach"
+    assert app.number_input(key="max_price").value == 1500
+    assert app.checkbox(key="confirmed_only").value is True
+    assert app.date_input(key="dates").value == (date(2026, 10, 19), date(2026, 10, 24))
+    assert any("whole trip" in c.value for c in app.caption)
+    assert len(stub.calls) == 1
+    assert [m.markdown[0].value for m in app.chat_message] == [
+        "beach in october under 1500",
+        "Sure.",
+    ]
+
+
+def test_cooking_class_then_dates_leaves_both_applied(
+    app: AppTest, stub: StubClient
+) -> None:
+    stub.reply_state = {"text": None, "travel_types": ["cooking"], "date_mode": "fit"}
+    send(app, "only trips with a cooking class")
+    stub.reply_state = {
+        "text": None,
+        "travel_types": ["cooking"],
+        "date_from": "2026-10-19",
+        "date_to": "2026-10-24",
+        "date_mode": "fit",
+    }
+
+    send(app, "I only have 19-24 October")
+
+    sent_state, history, _ = stub.chat_calls[1]
+    assert sent_state["travel_types"] == ["cooking"]
+    assert [h["role"] for h in history] == ["user", "assistant"]
+    shown = app.session_state["state"]
+    assert shown["travel_types"] == ["cooking"]
+    assert shown["date_from"] == "2026-10-19"
+    assert shown["date_mode"] == "fit"
+    assert app.date_input(key="dates").value == (date(2026, 10, 19), date(2026, 10, 24))
+    assert any("whole trip" in c.value for c in app.caption)
+
+
+def test_a_filter_edit_mid_chat_keeps_history_and_reaches_the_next_chat(
+    app: AppTest, stub: StubClient
+) -> None:
+    stub.reply_state = {"text": None, "travel_types": ["cooking"], "date_mode": "fit"}
+    send(app, "cooking please")
+
+    app.number_input(key="max_price").set_value(900).run()
+    send(app, "and?")
+
+    assert [m.markdown[0].value for m in app.chat_message][:2] == [
+        "cooking please",
+        "Sure.",
+    ]
+    sent_state, history, _ = stub.chat_calls[1]
+    assert sent_state["max_price"] == 900
+    assert sent_state["travel_types"] == ["cooking"]
+    assert len(history) == 2
+
+
+def test_change_badges_name_the_changed_fields_and_clear_on_the_next_message(
+    app: AppTest, stub: StubClient
+) -> None:
+    stub.reply_state = {"text": None, "max_price": 900, "date_mode": "fit"}
+    send(app, "cheaper")
+
+    badges = [m.value for m in app.markdown if "badge" in m.value]
+    assert badges == [":blue-badge[max price]"]
+
+    stub.reply_state = {"text": None, "max_price": 900, "date_mode": "fit"}
+    send(app, "thanks")
+
+    assert not [m for m in app.markdown if "badge" in m.value]
+
+
+def test_changed_fields_is_pure_and_treats_unset_and_empty_alike() -> None:
+    from components import changed_fields
+
+    before = {"text": None, "destinations": [], "max_price": 900}
+    after = {"text": "beach", "destinations": None, "max_price": 900, "min_days": 3}
+
+    assert changed_fields(before, after) == ["min_days", "text"]
+    assert before["max_price"] == 900
+
+
+def test_degraded_reply_shows_its_message_and_the_results(
+    app: AppTest, stub: StubClient
+) -> None:
+    stub.reply_state = {"text": None, "date_mode": "fit"}
+    stub.reply_message = "Here's what matches your current search; could you rephrase?"
+    stub.degraded = True
+
+    send(app, "hmm")
+
+    assert [w.value for w in app.warning] == [stub.reply_message]
+    assert any("Japan Classic" in m.value for m in app.markdown)
+
+
+def test_a_chat_failure_shows_an_error_and_leaves_state_and_history(
+    app: AppTest, stub: StubClient
+) -> None:
+    stub.reply_state = {"text": None, "date_mode": "fit"}
+    send(app, "first")
+    state = dict(app.session_state["state"])
+    stub.fail = True
+
+    send(app, "second")
+
+    assert app.error
+    assert app.session_state["state"] == state
+    assert len(app.session_state["history"]) == 2
+
+
+def test_a_filter_edit_keeps_the_fit_mode_of_unchanged_chat_dates(
+    app: AppTest, stub: StubClient
+) -> None:
+    stub.reply_state = {
+        "text": None,
+        "date_from": "2026-10-19",
+        "date_to": "2026-10-24",
+        "date_mode": "fit",
+    }
+    send(app, "19-24 October")
+
+    app.number_input(key="max_price").set_value(900).run()
+
+    assert stub.calls[-1]["date_mode"] == "fit"
+    assert stub.calls[-1]["date_to"] == "2026-10-24"

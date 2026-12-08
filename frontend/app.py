@@ -23,11 +23,16 @@ def page_fields() -> dict[str, Any]:
         "Max days (0 = any)", min_value=0, step=1, key="max_days"
     )
     confirmed = st.sidebar.checkbox("Confirmed departures only", key="confirmed_only")
+    date_from = picked[0].isoformat() if picked else None
+    date_to = picked[1].isoformat() if len(picked) == 2 else None
+    stored = st.session_state.get("state", {})
+    unchanged = (date_from, date_to) == (stored.get("date_from"), stored.get("date_to"))
+    mode = stored["date_mode"] if picked and unchanged else "start" if picked else "fit"
     return {
         "text": text or None,
-        "date_from": picked[0].isoformat() if picked else None,
-        "date_to": picked[1].isoformat() if len(picked) == 2 else None,
-        "date_mode": "start" if picked else "fit",
+        "date_from": date_from,
+        "date_to": date_to,
+        "date_mode": mode,
         "max_price": max_price or None,
         "max_days": max_days or None,
         "confirmed_only": True if confirmed else None,
@@ -45,8 +50,47 @@ def search(client: ApiClient, state: dict[str, Any]) -> SearchOut | None:
 
 
 def send_message(text: str) -> None:
-    """Stub until the chat panel (#50) exists: park the message for it to send."""
+    """Park a message; `main` sends it to `/chat` before the widgets render."""
     st.session_state.pending_message = text
+
+
+def show_state(state: dict[str, Any]) -> None:
+    """Set the sidebar widgets from `state`; call before they render."""
+    st.session_state.text = state.get("text") or ""
+    st.session_state.dates = tuple(
+        date.fromisoformat(d)
+        for d in (state.get("date_from"), state.get("date_to"))
+        if d
+    )
+    st.session_state.max_price = state.get("max_price") or 0
+    st.session_state.max_days = state.get("max_days") or 0
+    st.session_state.confirmed_only = bool(state.get("confirmed_only"))
+
+
+def chat(client: ApiClient, message: str) -> bool:
+    """Send `message` to `/chat`; on success replace the state, results and history.
+
+    Returns:
+        True when the backend replied; on failure an error is shown, nothing changes.
+    """
+    history = st.session_state.setdefault("history", [])
+    before = st.session_state.get("state", {})
+    try:
+        with st.spinner("Thinking..."):
+            reply = client.chat(before, history, message)
+    except ApiError as exc:
+        st.error(str(exc))
+        return False
+    st.session_state.history = history + [
+        {"role": "user", "text": message},
+        {"role": "assistant", "text": reply.message},
+    ]
+    st.session_state.degraded = reply.degraded
+    st.session_state.badges = components.changed_fields(before, reply.state)
+    st.session_state.state = reply.state
+    st.session_state.response = reply
+    show_state(reply.state)
+    return True
 
 
 def main() -> None:
@@ -56,8 +100,13 @@ def main() -> None:
         st.session_state.client = ApiClient(get_settings().api_url)
     client = st.session_state.client
 
+    message = st.session_state.pop("pending_message", None)
+    sent = message is not None and chat(client, message)
+
     page = page_fields()
-    if page != st.session_state.get("last_page"):
+    if sent:
+        st.session_state.last_page = page
+    elif page != st.session_state.get("last_page"):
         st.session_state.last_page = page
         stored = st.session_state.get("state", {})
         response = search(client, {**stored, **page})
@@ -72,8 +121,17 @@ def main() -> None:
         else "Dates match the whole trip: it must fit inside the range."
     )
     response = st.session_state.get("response")
-    if response is not None:
-        components.results(response, send_message)
+    results_column, chat_column = st.columns([2, 1])
+    with results_column:
+        if response is not None:
+            components.results(response, send_message)
+    with chat_column:
+        components.chat_panel(
+            st.session_state.get("history", []),
+            st.session_state.get("badges", []),
+            st.session_state.get("degraded", False),
+            send_message,
+        )
 
 
 main()
