@@ -2,8 +2,10 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
+from pydantic import BaseModel
+
 from agent.context import ToolOutcome, TurnContext
-from catalog import Catalog
+from agent.tools.schema import wire_schema
 
 
 @dataclass(frozen=True)
@@ -12,25 +14,27 @@ class Tool:
 
     Attributes:
         name: Tool name the model calls.
-        description: What the tool does and when to use it.
+        args_model: Pydantic model of the arguments, built from the catalog
+            (sorted enums, so prompt caching works). Its docstring is the
+            tool description and it validates the call.
+        handler: Runs a validated call. It reads and may replace `ctx.state`,
+            and never raises for bad input: it returns an error outcome.
         strict: Send `strict: true` (the API then enforces the schema).
-        input_schema: Builds the JSON schema from the catalog; must be
-            deterministic (sorted enums) so prompt caching works.
-        run: Runs a call. It reads and may replace `ctx.state`, and never
-            raises for bad input: it returns an error outcome instead.
+        invalid_prefix: Put before the message for invalid arguments.
     """
 
     name: str
-    description: str
+    args_model: type[BaseModel]
+    handler: Callable[[TurnContext, Any], ToolOutcome]
     strict: bool
-    input_schema: Callable[[Catalog], dict[str, Any]]
-    run: Callable[[TurnContext, dict[str, Any]], ToolOutcome]
+    invalid_prefix: str = ""
 
-    def param(self, catalog: Catalog) -> dict[str, Any]:
+    def param(self) -> dict[str, Any]:
         """Return the tool definition sent in the API request."""
+        description, schema = wire_schema(self.args_model)
         return {
             "name": self.name,
-            "description": self.description,
+            "description": description,
             "strict": self.strict,
-            "input_schema": self.input_schema(catalog),
+            "input_schema": schema,
         }

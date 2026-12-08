@@ -15,4 +15,5 @@
 
 ## Consequences
 - The model can send a malformed Patch. Code catches it, and the model can retry within the turn's loop cap.
+- The schema now comes from the Pydantic args models, which also validate the call, so schema and validation cannot drift apart.
 - If the strict limits grow, revisit this ADR; the code validation stays either way.

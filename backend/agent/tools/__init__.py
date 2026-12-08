@@ -1,9 +1,13 @@
 """Tool registry.
 
-To add a tool, write a module exposing a `Tool` and list it in TOOLS.
+To add a tool, write a module with a `build(catalog)` returning a `Tool`
+(args model + handler) and list it in `build_registry`.
 """
 
+from dataclasses import dataclass
 from typing import Any
+
+from pydantic import ValidationError
 
 from agent.context import ToolOutcome, TurnContext
 from agent.tools import (
@@ -12,31 +16,48 @@ from agent.tools import (
     update_search_state,
 )
 from agent.tools.base import Tool
+from agent.tools.schema import describe_errors
 from catalog import Catalog
 
-TOOLS: tuple[Tool, ...] = (
-    update_search_state.TOOL,
-    get_trip_details.TOOL,
-    answer_faq.TOOL,
-)
 
-_BY_NAME = {t.name: t for t in TOOLS}
+@dataclass(frozen=True)
+class ToolRegistry:
+    """The tools of one catalog: their API definitions and a runner.
+
+    Attributes:
+        tools: The tools, in the order sent to the model.
+        params: The tool definitions for the API request.
+    """
+
+    tools: tuple[Tool, ...]
+    params: list[dict[str, Any]]
+
+    def run(self, ctx: TurnContext, name: str, args: dict[str, Any]) -> ToolOutcome:
+        """Validate and run the named tool.
+
+        Unknown tools and invalid arguments are error outcomes, not exceptions.
+        """
+        tool = next((t for t in self.tools if t.name == name), None)
+        if tool is None:
+            valid = ", ".join(sorted(t.name for t in self.tools))
+            return ToolOutcome(f"Unknown tool: {name}. Valid: {valid}", is_error=True)
+        try:
+            parsed = tool.args_model.model_validate(args)
+        except ValidationError as exc:
+            schema = next(p for p in self.params if p["name"] == name)["input_schema"]
+            message = tool.invalid_prefix + describe_errors(exc, schema)
+            return ToolOutcome(message, is_error=True)
+        return tool.handler(ctx, parsed)
 
 
-def tool_params(catalog: Catalog) -> list[dict[str, Any]]:
-    """Return the tool definitions for the API request, in registry order."""
-    return [t.param(catalog) for t in TOOLS]
+def build_registry(catalog: Catalog) -> ToolRegistry:
+    """Build the registry once for `catalog`."""
+    tools = (
+        update_search_state.build(catalog),
+        get_trip_details.build(catalog),
+        answer_faq.build(catalog),
+    )
+    return ToolRegistry(tools=tools, params=[t.param() for t in tools])
 
 
-def run_tool(ctx: TurnContext, name: str, args: dict[str, Any]) -> ToolOutcome:
-    """Run the named tool; an unknown name is an error outcome, not an exception."""
-    tool = _BY_NAME.get(name)
-    if tool is None:
-        return ToolOutcome(
-            f"Unknown tool: {name}. Valid: {', '.join(sorted(_BY_NAME))}",
-            is_error=True,
-        )
-    return tool.run(ctx, args)
-
-
-__all__ = ["TOOLS", "Tool", "run_tool", "tool_params"]
+__all__ = ["Tool", "ToolRegistry", "build_registry"]

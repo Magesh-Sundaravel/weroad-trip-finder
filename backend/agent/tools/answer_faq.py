@@ -3,13 +3,14 @@
 Read-only: it never changes the state, so the turn's results are unaffected.
 """
 
-from typing import Any
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field
 
 from agent import vocab
 from agent.context import ToolOutcome, TurnContext
 from agent.tools.base import Tool
+from agent.tools.schema import NULL_OK
 from catalog import Catalog
 from faq import FaqAnswer, lookup
 
@@ -21,60 +22,47 @@ NO_COVERAGE = (
 )
 
 
-def input_schema(catalog: Catalog) -> dict[str, Any]:
-    """Return the schema: a question and an optional catalog destination."""
-    return {
-        "type": "object",
-        "properties": {
-            "question": {
-                "type": "string",
-                "description": "The user's question, in English.",
-            },
-            "destination": {
-                "type": "string",
-                "enum": vocab.destinations(catalog),
-                "description": "The destination the question is about, if any.",
-            },
-        },
-        "required": ["question"],
-        "additionalProperties": False,
-    }
-
-
 class FaqsFound(BaseModel):
     """Tool result when FAQs match."""
 
     faqs: list[FaqAnswer]
 
 
-def run(ctx: TurnContext, args: dict[str, Any]) -> ToolOutcome:
-    """Look up the FAQs; an unknown destination is an error outcome."""
-    destination = args.get("destination")
-    valid = vocab.destinations(ctx.catalog)
-    if destination is not None and destination.casefold() not in {
-        d.casefold() for d in valid
-    }:
-        return ToolOutcome(
-            f"Unknown destination: {destination}. Valid: {', '.join(valid)}",
-            is_error=True,
+def build(catalog: Catalog) -> Tool:
+    """Build the tool; `destination` is an enum of the catalog's destinations."""
+    destinations = vocab.destinations(catalog)
+    canonical = {d.casefold(): d for d in destinations}
+    destination_enum = Literal[tuple(destinations)]  # type: ignore[valid-type]
+
+    def _canonical_case(value: Any) -> Any:
+        return (
+            canonical.get(value.casefold(), value) if isinstance(value, str) else value
         )
-    faqs = lookup(ctx.catalog.faqs, str(args.get("question", "")), destination)
-    if not faqs:
-        return ToolOutcome(NO_COVERAGE)
-    return ToolOutcome(
-        FaqsFound(faqs=faqs).model_dump_json(), faq_ids=tuple(f.id for f in faqs)
-    )
 
+    class AnswerFaqArgs(BaseModel):
+        """Find WeRoad's FAQs for a practical question (visas, payments,
+        cancellations, currency, rooms...). Give the destination when the
+        question is about one. Returns up to 3 FAQs (title, body, url), or
+        'no coverage'. Doesn't change the search.
+        """
 
-TOOL = Tool(
-    name=ANSWER_FAQ,
-    description=(
-        "Find WeRoad's FAQs for a practical question (visas, payments, "
-        "cancellations, currency, rooms...). Give the destination when the "
-        "question is about one. Returns up to 3 FAQs (title, body, url), or "
-        "'no coverage'. Doesn't change the search."
-    ),
-    strict=True,
-    input_schema=input_schema,
-    run=run,
-)
+        model_config = ConfigDict(extra="forbid")
+
+        question: str = Field(description="The user's question, in English.")
+        destination: Annotated[
+            destination_enum, BeforeValidator(_canonical_case), NULL_OK
+        ] = Field(
+            default=None,
+            description="The destination the question is about, if any.",
+        )
+
+    def handler(ctx: TurnContext, args: AnswerFaqArgs) -> ToolOutcome:
+        """Look up the FAQs for the question."""
+        faqs = lookup(ctx.catalog.faqs, args.question, args.destination)
+        if not faqs:
+            return ToolOutcome(NO_COVERAGE)
+        return ToolOutcome(
+            FaqsFound(faqs=faqs).model_dump_json(), faq_ids=tuple(f.id for f in faqs)
+        )
+
+    return Tool(name=ANSWER_FAQ, args_model=AnswerFaqArgs, handler=handler, strict=True)

@@ -4,9 +4,9 @@ The details inform the model's message only; the response's results still
 come from the state's search (ADR-0008).
 """
 
-from typing import Any
+from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 
 from agent.context import ToolOutcome, TurnContext
 from agent.summary import DepartureSummary
@@ -28,57 +28,44 @@ class TripDetails(BaseModel):
     departures: list[DepartureSummary]
 
 
-def _trip_ids(catalog: Catalog) -> list[int]:
-    return sorted(t.id for t in catalog.trips)
+def build(catalog: Catalog) -> Tool:
+    """Build the tool; `trip_id` is an enum of the catalog's trip ids."""
+    trip_ids = sorted(t.id for t in catalog.trips)
+    trip_id_enum = Literal[tuple(trip_ids)]  # type: ignore[valid-type]
 
+    class GetTripDetailsArgs(BaseModel):
+        """Get one trip's description, itinerary highlights, moods, rating and all
+        its bookable departures. Use it when the user asks about a specific trip
+        from the results (itinerary, what it includes, other dates). It does not
+        change the search or the results shown.
+        """
 
-def input_schema(catalog: Catalog) -> dict[str, Any]:
-    """Return the schema; `trip_id` is an enum of the catalog's trip ids."""
-    return {
-        "type": "object",
-        "properties": {
-            "trip_id": {"type": "integer", "enum": _trip_ids(catalog)},
-        },
-        "required": ["trip_id"],
-        "additionalProperties": False,
-    }
+        model_config = ConfigDict(extra="forbid")
 
+        trip_id: trip_id_enum
 
-def run(ctx: TurnContext, args: dict[str, Any]) -> ToolOutcome:
-    """Return the trip's details, or an error for an unknown id."""
-    trip_id = args.get("trip_id")
-    trip = next((t for t in ctx.catalog.trips if t.id == trip_id), None)
-    if trip is None:
-        return ToolOutcome(
-            f"Unknown trip_id: {trip_id}. Use an id from a search result.",
-            is_error=True,
+    def handler(ctx: TurnContext, args: GetTripDetailsArgs) -> ToolOutcome:
+        """Return the trip's details."""
+        trip = next(t for t in ctx.catalog.trips if t.id == args.trip_id)
+        details = TripDetails(
+            id=trip.id,
+            title=trip.title,
+            destination=trip.destination,
+            days=trip.number_of_days,
+            description=trip.description,
+            itinerary=trip.itinerary,
+            moods=trip.moods,
+            rating=trip.rating,
+            departures=[
+                DepartureSummary.from_departure(d)
+                for d in bookable_departures(trip, ctx.today)
+            ],
         )
-    details = TripDetails(
-        id=trip.id,
-        title=trip.title,
-        destination=trip.destination,
-        days=trip.number_of_days,
-        description=trip.description,
-        itinerary=trip.itinerary,
-        moods=trip.moods,
-        rating=trip.rating,
-        departures=[
-            DepartureSummary.from_departure(d)
-            for d in bookable_departures(trip, ctx.today)
-        ],
+        return ToolOutcome(details.model_dump_json())
+
+    return Tool(
+        name="get_trip_details",
+        args_model=GetTripDetailsArgs,
+        handler=handler,
+        strict=True,
     )
-    return ToolOutcome(details.model_dump_json())
-
-
-TOOL = Tool(
-    name="get_trip_details",
-    description=(
-        "Get one trip's description, itinerary highlights, moods, rating and all "
-        "its bookable departures. Use it when the user asks about a specific trip "
-        "from the results (itinerary, what it includes, other dates). It does not "
-        "change the search or the results shown."
-    ),
-    strict=True,
-    input_schema=input_schema,
-    run=run,
-)
