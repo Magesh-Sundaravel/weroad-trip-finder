@@ -1,4 +1,4 @@
-"""Streamlit search page: sidebar filters (the Page state) and a plain results list."""
+"""Streamlit search page: one column with a search bar that can become the assistant input."""
 
 from datetime import date
 from typing import Any
@@ -8,22 +8,17 @@ import streamlit as st
 from api_client import ApiClient, ApiError, SearchOut
 from config import get_settings
 
+# the continents the catalog uses (backend/catalog/continents.py); the API has no list endpoint
+CONTINENTS = ["Africa", "America", "Asia", "Europe", "Oceania"]
+
 
 def page_fields() -> dict[str, Any]:
-    """Read the sidebar widgets as the SearchState fields they own."""
-    st.sidebar.header("Search")
-    text = st.sidebar.text_input("Search text", key="text")
-    picked: tuple[date, ...] = tuple(
-        st.sidebar.date_input("Departure start date", value=(), key="dates")
-    )
-    max_price = st.sidebar.number_input(
-        "Max price (EUR, 0 = any)", min_value=0, step=100, key="max_price"
-    )
-    max_days = st.sidebar.number_input(
-        "Max days (0 = any)", min_value=0, step=1, key="max_days"
-    )
-    confirmed = st.sidebar.checkbox("Confirmed departures only", key="confirmed_only")
-    stored = st.session_state.get("state", {})
+    """Read the widgets as the SearchState fields they own (the Page state)."""
+    ss = st.session_state
+    stored = ss.get("state", {})
+    # in assistant mode the bar is a message box; the search text stays as stored
+    text = stored.get("text") if ss.mode == "assistant" else ss.get("text")
+    picked: tuple[date, ...] = tuple(ss.get("dates", ()))
     stored_dates = (stored.get("date_from"), stored.get("date_to"))
     if len(picked) == 2:
         dates = (picked[0].isoformat(), picked[1].isoformat())
@@ -44,9 +39,9 @@ def page_fields() -> dict[str, Any]:
         "date_from": date_from,
         "date_to": date_to,
         "date_mode": mode,
-        "max_price": max_price or None,
-        "max_days": max_days or None,
-        "confirmed_only": True if confirmed else None,
+        "max_price": ss.get("max_price") or None,
+        "max_days": ss.get("max_days") or None,
+        "continents": list(ss.get("continents", [])),
     }
 
 
@@ -61,12 +56,37 @@ def search(client: ApiClient, state: dict[str, Any]) -> SearchOut | None:
 
 
 def send_message(text: str) -> None:
-    """Park a message; `main` sends it to `/chat` before the widgets render."""
+    """Park a message and enter assistant mode; `main` sends it to `/chat`."""
     st.session_state.pending_message = text
+    st.session_state.mode = "assistant"
+
+
+def refine() -> None:
+    """Turn the bar into the assistant input; no backend call."""
+    st.session_state.mode = "assistant"
+
+
+def back() -> None:
+    """Turn the bar back into the search box, showing the stored search text; clear the conversation."""
+    st.session_state.mode = "normal"
+    st.session_state.history = []
+    st.session_state.badges = []
+    st.session_state.degraded = False
+    st.session_state.text = st.session_state.get("state", {}).get("text") or ""
+
+
+def request_search() -> None:
+    """Record a click on Search; it wins over Enter in the same rerun."""
+    st.session_state.action = "search"
+
+
+def entered() -> None:
+    """Record Enter in the bar."""
+    st.session_state.setdefault("action", "enter")
 
 
 def show_state(state: dict[str, Any]) -> None:
-    """Set the sidebar widgets from `state`; call before they render."""
+    """Set the widgets from `state`; call before they render."""
     st.session_state.text = state.get("text") or ""
     st.session_state.dates = tuple(
         date.fromisoformat(d)
@@ -75,7 +95,7 @@ def show_state(state: dict[str, Any]) -> None:
     )
     st.session_state.max_price = state.get("max_price") or 0
     st.session_state.max_days = state.get("max_days") or 0
-    st.session_state.confirmed_only = bool(state.get("confirmed_only"))
+    st.session_state.continents = list(state.get("continents") or [])
 
 
 def chat(client: ApiClient, message: str) -> bool:
@@ -97,53 +117,106 @@ def chat(client: ApiClient, message: str) -> bool:
         {"role": "assistant", "text": reply.message},
     ]
     st.session_state.degraded = reply.degraded
-    st.session_state.badges = components.changed_fields(before, reply.state)
+    st.session_state.badges = components.change_badges(before, reply.state)
+    st.session_state.message = ""
     st.session_state.state = reply.state
     st.session_state.response = reply
+    st.session_state.pop("alternative", None)
     show_state(reply.state)
     return True
 
 
+def run_search(client: ApiClient) -> None:
+    """Search the Page state over the stored state; keep everything on failure."""
+    stored = st.session_state.get("state", {})
+    response = search(client, {**stored, **page_fields()})
+    if response is not None:
+        st.session_state.state = response.state
+        st.session_state.response = response
+        st.session_state.pop("alternative", None)
+        st.session_state.badges = []
+        st.session_state.degraded = False
+
+
 def main() -> None:
-    """Render the page; call the backend only when the Page state changed."""
+    """Render the page; call the backend only on load, Search/Enter or a message."""
     st.title("WeRoad trip finder")
-    if "client" not in st.session_state:
-        st.session_state.client = ApiClient(get_settings().api_url)
-    client = st.session_state.client
+    ss = st.session_state
+    if "client" not in ss:
+        ss.client = ApiClient(get_settings().api_url)
+    client = ss.client
+    ss.setdefault("mode", "normal")
 
-    message = st.session_state.pop("pending_message", None)
-    sent = message is not None and chat(client, message)
+    action = ss.pop("action", None)
+    message = ss.pop("pending_message", None)
+    if action == "enter" and ss.mode == "assistant":
+        message = (ss.get("message") or "").strip() or None
+    if message:
+        chat(client, message)
+    elif (
+        action == "search"
+        or (action == "enter" and ss.mode == "normal")
+        or "state" not in ss
+    ):
+        run_search(client)
 
-    page = page_fields()
-    if sent:
-        st.session_state.last_page = page
-    elif page != st.session_state.get("last_page"):
-        stored = st.session_state.get("state", {})
-        response = search(client, {**stored, **page})
-        if response is not None:
-            st.session_state.last_page = page
-            st.session_state.state = response.state
-            st.session_state.response = response
-            st.session_state.badges = []
-
-    state = st.session_state.get("state", {})
-    st.sidebar.caption(
-        "Dates match the departure start date only."
-        if state.get("date_mode") == "start"
-        else "Dates match the whole trip: it must fit inside the range."
-    )
-    response = st.session_state.get("response")
-    results_column, chat_column = st.columns([2, 1])
-    with results_column:
-        if response is not None:
-            components.results(response, send_message)
-    with chat_column:
-        components.chat_panel(
-            st.session_state.get("history", []),
-            st.session_state.get("badges", []),
-            st.session_state.get("degraded", False),
-            send_message,
+    state = ss.get("state", {})
+    assistant = ss.mode == "assistant"
+    bar, picker = st.columns([4, 3])
+    with bar:
+        if assistant:
+            st.text_input(
+                "Message",
+                key="message",
+                placeholder="Tell me more: dates, budget, interests…",
+                label_visibility="collapsed",
+                on_change=entered,
+            )
+            if state.get("text"):
+                st.caption(f"Searching: {state['text']}")
+        else:
+            st.text_input(
+                "Search",
+                key="text",
+                placeholder="Where do you want to go?",
+                label_visibility="collapsed",
+                on_change=entered,
+            )
+    with picker:
+        st.date_input(
+            "Departure dates",
+            value=(),
+            key="dates",
+            format="YYYY-MM-DD",
+            label_visibility="collapsed",
         )
+        if state.get("date_from") or state.get("date_to"):
+            st.caption(
+                "Trips depart inside the date range."
+                if state.get("date_mode") == "start"
+                else "The whole trip must fit inside the date range."
+            )
+    with st.popover("Filters"):
+        st.number_input(
+            "Max price (EUR, 0 = any)", min_value=0, step=100, key="max_price"
+        )
+        st.number_input("Max days (0 = any)", min_value=0, step=1, key="max_days")
+        st.multiselect("Continents", CONTINENTS, key="continents")
+    st.button("Search", key="search", type="primary", on_click=request_search)
+
+    response = ss.get("response")
+    if assistant:
+        st.button("Back to normal search", key="back", on_click=back)
+    elif response is not None and response.results:
+        st.button("Refine with AI", key="refine", on_click=refine)
+    components.chat_history(
+        ss.get("history", []),
+        ss.get("badges", []),
+        ss.get("degraded", False),
+        assistant,
+    )
+    if response is not None:
+        components.results(response, assistant, refine, send_message)
 
 
 main()

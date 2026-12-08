@@ -13,7 +13,7 @@ A labelled zero-results option ("Keep X, change Y") that drops one constraint of
 _Avoid_: fallback, suggestion, relaxed result
 
 **Change badge**:
-A label under an assistant reply naming a **SearchState** field that the turn changed, found by comparing the state before the message with the state the reply returns.
+A label under an assistant reply showing the readable value of a **SearchState** field that the turn changed ("Low effort", "Relax", "cooking"), found by comparing the state before the message with the state the reply returns. Internal fields such as the text synonyms never get one.
 _Avoid_: chip, diff, state chip
 
 **Departure**:
