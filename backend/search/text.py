@@ -7,8 +7,10 @@ from search.state import SearchState
 # Field weights (ADR-0003): title, short description, description, highlights.
 _WEIGHTS = (3.0, 2.0, 1.0, 1.0)
 
-# A trip is a text match only at or above this score (ADR-0003 amendment).
-MIN_TEXT_SCORE = 0.5
+_TITLE, _SHORT, _DESCRIPTION, _HIGHLIGHTS = range(4)
+
+# A trip matching only in its description needs this share of the terms to match.
+MIN_DESCRIPTION_SHARE = 0.5
 
 
 def _tokenize(text: str) -> list[str]:
@@ -71,11 +73,18 @@ def _fields(trip: Trip) -> tuple[list[str], ...]:
     )
 
 
+def _matched_stems(trip: Trip, terms: tuple[str, ...]) -> list[set[str]]:
+    """Per field (title, short, description, highlights): the term stems found in it."""
+    term_stems = {_stem(t) for t in terms}
+    return [term_stems & set(words) for words in _fields(trip)]
+
+
 def text_score(trip: Trip, terms: tuple[str, ...]) -> float:
     """Score `trip` against `terms`; 0.0 means no term matches any field.
 
     A term matches a word when both have the same stem (see `_stem`). The
-    score is the sum over fields of weight x (terms matched / total terms).
+    score is the sum of the weights of the fields with at least one match, so
+    the number of synonyms never dilutes it.
 
     Args:
         trip: The trip to score.
@@ -84,11 +93,29 @@ def text_score(trip: Trip, terms: tuple[str, ...]) -> float:
     Returns:
         The text score, 0.0 when there are no terms or no match.
     """
+    return sum(
+        w for w, hit in zip(_WEIGHTS, _matched_stems(trip, terms), strict=True) if hit
+    )
+
+
+def is_text_match(trip: Trip, terms: tuple[str, ...]) -> bool:
+    """Return whether `trip` passes the text gate (ADR-0003 amendment 2026-12-08).
+
+    A hit in the title, short description or an itinerary highlight is enough,
+    however many synonyms the query has. A description-only match needs at
+    least `MIN_DESCRIPTION_SHARE` of the terms to match.
+
+    Args:
+        trip: The trip to test.
+        terms: Normalised terms from `search_terms`.
+
+    Returns:
+        True when there are no terms or the trip matches.
+    """
     if not terms:
-        return 0.0
-    score = 0.0
-    stems = [_stem(t) for t in terms]
-    for weight, words in zip(_WEIGHTS, _fields(trip), strict=True):
-        matched = sum(any(w == stem for w in words) for stem in stems)
-        score += weight * matched / len(terms)
-    return score
+        return True
+    matched = _matched_stems(trip, terms)
+    if matched[_TITLE] or matched[_SHORT] or matched[_HIGHLIGHTS]:
+        return True
+    in_description = sum(_stem(t) in matched[_DESCRIPTION] for t in terms)
+    return in_description / len(terms) >= MIN_DESCRIPTION_SHARE

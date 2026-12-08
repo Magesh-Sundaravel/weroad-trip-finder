@@ -736,7 +736,7 @@ def test_weak_single_term_match_is_not_a_text_match():
         trip(1, [dep("a")], description="Cooking lesson"),
         trip(2, [dep("b")], description="Let us show you around"),
     )
-    # 4 terms: a description-only hit on one term scores 0.25, under the minimum.
+    # 4 terms: a description-only hit on one term is a quarter, under the minimum.
     state = {"text": "cooking class", "text_synonyms": ["cooking", "cook", "show"]}
     assert hit_ids(run(cat, **state)) == [1]
     # A single-term query is not diluted: the same weak-field hit still counts.
@@ -784,11 +784,44 @@ def test_title_match_outranks_highlights_only_match():
     assert hit_ids(run(cat, text="cooking")) == [2, 1]
 
 
-def test_text_score_is_weighted_share_of_terms_matched():
+def test_text_score_is_sum_of_weights_of_fields_hit():
     cat = catalog_of(trip(1, [dep("a")], title="Tango Paris", description="tango"))
-    # title: 3 * 1/2 ; description: 1 * 1/2
+    # title: 3 ; description: 1 ; unmatched synonyms do not dilute it
     [hit] = run(cat, text="tango milonga").hits
-    assert hit.score == pytest.approx(2.0)
+    assert hit.score == pytest.approx(4.0)
+
+
+def test_many_synonyms_do_not_dilute_a_title_hit():
+    cat = catalog_of(trip(1, [dep("a")], title="Snorkeling in the Galapagos"))
+    state = {
+        "text": "underwater",
+        "text_synonyms": ["snorkeling", "diving", "scuba", "coral reef", "fish"],
+    }
+    assert hit_ids(run(cat, **state)) == [1]
+
+
+def test_one_highlight_hit_is_a_match_among_many_synonyms():
+    cat = catalog_of(
+        trip(
+            1,
+            [dep("a")],
+            itinerary=[{"day": 1, "title": "x", "highlights": ["Boat cruise"]}],
+        )
+    )
+    state = {"text": "ship", "text_synonyms": ["cruise", "sailing", "catamaran"]}
+    assert hit_ids(run(cat, **state)) == [1]
+
+
+def test_one_description_only_hit_among_many_terms_is_not_a_match():
+    cat = catalog_of(trip(1, [dep("a")], description="Let us show you around"))
+    state = {"text": "cooking class", "text_synonyms": ["cook", "show"]}
+    assert hit_ids(run(cat, **state)) == []
+
+
+def test_half_the_terms_in_the_description_are_a_match():
+    cat = catalog_of(trip(1, [dep("a")], description="Cooking in a pottery workshop"))
+    state = {"text": "cooking", "text_synonyms": ["pottery", "weaving", "painting"]}
+    assert hit_ids(run(cat, **state)) == [1]
 
 
 def test_moods_never_filter_but_meeting_minimum_ranks_higher():

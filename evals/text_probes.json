@@ -1,0 +1,167 @@
+{
+  "notes": "Paraphrase probes for the keyword text search. Each probe is a query as the agent would send it (text + text_synonyms). `expected` lists trips whose data clearly matches the concept, checked by reading trips.json; `quote` is verbatim from `field` (verified by evals/text_search_report.py). `synonym` is a word a reasonable synonym list could contain that appears in a field search reads; null means no reasonable synonym would catch it. `excluded` lists trips that looked related but were left out, with the reason. Trips with no bookable departure are dropped from recall by the report.",
+  "probes": [
+    {
+      "id": "underwater",
+      "text": "underwater",
+      "text_synonyms": ["snorkelling", "snorkeling", "diving", "scuba", "coral reef"],
+      "expected": [
+        {"trip_id": 13, "field": "description", "quote": "snorkelling", "synonym": "snorkelling"},
+        {"trip_id": 16, "field": "short_description", "quote": "underwater treasures", "synonym": "underwater"},
+        {"trip_id": 18, "field": "description", "quote": "snorkel among", "synonym": "snorkel"},
+        {"trip_id": 19, "field": "short_description", "quote": "snorkeling", "synonym": "snorkeling"},
+        {"trip_id": 24, "field": "description", "quote": "invite us to snorkel", "synonym": "snorkel"},
+        {"trip_id": 29, "field": "description", "quote": "snorkeling", "synonym": "snorkeling"},
+        {"trip_id": 34, "field": "day_title", "quote": "Scuba diving or snorkelling?", "synonym": null},
+        {"trip_id": 39, "field": "title", "quote": "Snorkeling the Galapagos", "synonym": "snorkeling"},
+        {"trip_id": 50, "field": "description", "quote": "snorkeling", "synonym": "snorkeling"}
+      ],
+      "excluded": {
+        "35": "only 'marine life' and 'local sharks', no snorkelling or diving",
+        "38": "coral reefs are scenery on a road trip, no water activity named",
+        "42": "'diving into Croatian food' is a figure of speech"
+      }
+    },
+    {
+      "id": "food-tour",
+      "text": "food tour",
+      "text_synonyms": ["cooking class", "culinary", "street food", "food tasting"],
+      "expected": [
+        {"trip_id": 7, "field": "highlights", "quote": "Evening food tour", "synonym": null},
+        {"trip_id": 13, "field": "highlights", "quote": "Kayaking and a cooking class", "synonym": "cooking"},
+        {"trip_id": 15, "field": "title", "quote": "Balinese Cooking Class", "synonym": "cooking"},
+        {"trip_id": 19, "field": "short_description", "quote": "a cooking class in Chiang Mai", "synonym": "cooking"},
+        {"trip_id": 24, "field": "highlights", "quote": "Cooking like the Malagasy", "synonym": "cooking"},
+        {"trip_id": 40, "field": "description", "quote": "cooking with local families", "synonym": "cooking"},
+        {"trip_id": 42, "field": "description", "quote": "Croatian food with a food tour", "synonym": null}
+      ],
+      "excluded": {
+        "49": "'Balkan Bites' is food-centred but names no tour or class",
+        "12": "wine tasting and taverna night, not a food tour or class"
+      }
+    },
+    {
+      "id": "hot-springs",
+      "text": "hot springs",
+      "text_synonyms": ["thermal baths", "thermal pools", "onsen", "geothermal"],
+      "expected": [
+        {"trip_id": 9, "field": "description", "quote": "thermal water, at the Secret Lagoon", "synonym": "thermal"},
+        {"trip_id": 15, "field": "highlights", "quote": "Hot springs at Toya Bungkah", "synonym": null},
+        {"trip_id": 30, "field": "description", "quote": "soak in its famous thermal baths", "synonym": "thermal"},
+        {"trip_id": 39, "field": "description", "quote": "a thermal paradise in the Andes", "synonym": "thermal"},
+        {"trip_id": 45, "field": "day_title", "quote": "Thermal pools at Jhimodanda", "synonym": null}
+      ],
+      "excluded": {
+        "14": "an Alsatian spa, not natural hot springs",
+        "27": "saunas, not hot springs",
+        "47": "thermal baths are Roman ruins to look at, not to bathe in"
+      }
+    },
+    {
+      "id": "wine",
+      "text": "wine",
+      "text_synonyms": ["vineyard", "winery", "wine tasting"],
+      "expected": [
+        {"trip_id": 12, "field": "highlights", "quote": "Wine tasting and taverna night", "synonym": null},
+        {"trip_id": 14, "field": "short_description", "quote": "the Wine Route", "synonym": null},
+        {"trip_id": 26, "field": "highlights", "quote": "Stellenbosch: South Africa’s wine region", "synonym": null}
+      ],
+      "excluded": {
+        "42": "only mulled wine at Christmas markets"
+      }
+    },
+    {
+      "id": "wildlife",
+      "text": "wildlife",
+      "text_synonyms": ["animals", "safari", "fauna"],
+      "expected": [
+        {"trip_id": 4, "field": "title", "quote": "Chengdu's Giant Pandas", "synonym": null},
+        {"trip_id": 13, "field": "description", "quote": "the most diverse wildlife", "synonym": "wildlife"},
+        {"trip_id": 16, "field": "title", "quote": "Dolphins, Turtles", "synonym": null},
+        {"trip_id": 17, "field": "description", "quote": "Europe’s largest bear sanctuary", "synonym": null},
+        {"trip_id": 23, "field": "description", "quote": "walk among penguins", "synonym": null},
+        {"trip_id": 24, "field": "title", "quote": "lemurs and chameleons", "synonym": null},
+        {"trip_id": 26, "field": "title", "quote": "Big Five Safari", "synonym": "safari"},
+        {"trip_id": 29, "field": "title", "quote": "Bohol's Tarsiers", "synonym": null},
+        {"trip_id": 38, "field": "short_description", "quote": "kangaroos on the beach", "synonym": null},
+        {"trip_id": 39, "field": "description", "quote": "extraordinary wildlife", "synonym": "wildlife"},
+        {"trip_id": 41, "field": "description", "quote": "elusive wildlife", "synonym": "wildlife"},
+        {"trip_id": 44, "field": "title", "quote": "camping safari", "synonym": "safari"},
+        {"trip_id": 45, "field": "short_description", "quote": "safari in Chitwan Park", "synonym": "safari"}
+      ],
+      "excluded": {
+        "11": "husky sledding and a reindeer farm are tourist activities, not wildlife",
+        "15": "a Monkey Forest stop only",
+        "35": "only 'marine life'"
+      }
+    },
+    {
+      "id": "street-food",
+      "text": "street food",
+      "text_synonyms": ["street eats", "food stalls", "local food", "night market"],
+      "expected": [
+        {"trip_id": 2, "field": "highlights", "quote": "Izakayas, street food and geishas", "synonym": null},
+        {"trip_id": 12, "field": "highlights", "quote": "street food lunch", "synonym": null},
+        {"trip_id": 28, "field": "short_description", "quote": "Street food, markets", "synonym": null},
+        {"trip_id": 30, "field": "short_description", "quote": "street food", "synonym": null},
+        {"trip_id": 37, "field": "short_description", "quote": "taste spicy street food", "synonym": null},
+        {"trip_id": 40, "field": "highlights", "quote": "Street food and souvenirs", "synonym": null},
+        {"trip_id": 42, "field": "description", "quote": "street-food and craft-beer crawl", "synonym": null}
+      ],
+      "excluded": {
+        "8": "'a first taste of Kyrgyz food' is not street food",
+        "35": "traditional cuisine at local restaurants"
+      }
+    },
+    {
+      "id": "boat",
+      "text": "boat",
+      "text_synonyms": ["cruise", "sailing", "catamaran", "boat trip"],
+      "expected": [
+        {"trip_id": 10, "field": "description", "quote": "Pirate's Cave by private boat", "synonym": null},
+        {"trip_id": 14, "field": "description", "quote": "a cruise along the Rhine", "synonym": "cruise"},
+        {"trip_id": 16, "field": "day_title", "quote": "Secret Sandbanks and Sunset Cruise", "synonym": null},
+        {"trip_id": 21, "field": "short_description", "quote": "a boat tour through", "synonym": null},
+        {"trip_id": 23, "field": "highlights", "quote": "Boat, kayak or ice trek", "synonym": null},
+        {"trip_id": 25, "field": "highlights", "quote": "Boat trip at sunset", "synonym": null},
+        {"trip_id": 29, "field": "highlights", "quote": "A boat day around Port Barton", "synonym": null},
+        {"trip_id": 30, "field": "short_description", "quote": "Let’s take a boat tour", "synonym": null},
+        {"trip_id": 33, "field": "description", "quote": "we sail to Culebrita", "synonym": "sail"},
+        {"trip_id": 35, "field": "highlights", "quote": "Half-day catamaran trip", "synonym": "catamaran"},
+        {"trip_id": 38, "field": "title", "quote": "Sailing the Whitsundays", "synonym": "sailing"},
+        {"trip_id": 39, "field": "day_title", "quote": "San Cristobal by boat", "synonym": null},
+        {"trip_id": 42, "field": "description", "quote": "festive river cruise", "synonym": "cruise"},
+        {"trip_id": 45, "field": "highlights", "quote": "A morning on a long boat", "synonym": null}
+      ],
+      "excluded": {
+        "1": "a ferry day trip is transport",
+        "22": "a ferry to Ellis Island is transport",
+        "13": "kayaking only"
+      }
+    },
+    {
+      "id": "temples",
+      "text": "temples",
+      "text_synonyms": ["pagoda", "shrine", "monastery"],
+      "expected": [
+        {"trip_id": 2, "field": "short_description", "quote": "the temples and bamboo forest of Kyoto", "synonym": null},
+        {"trip_id": 4, "field": "description", "quote": "its ancient temples", "synonym": null},
+        {"trip_id": 6, "field": "short_description", "quote": "legendary temples", "synonym": null},
+        {"trip_id": 7, "field": "description", "quote": "the pagodas in Ninh Binh", "synonym": "pagoda"},
+        {"trip_id": 12, "field": "description", "quote": "majestic Temple of Poseidon", "synonym": null},
+        {"trip_id": 15, "field": "short_description", "quote": "temples on the water", "synonym": null},
+        {"trip_id": 18, "field": "description", "quote": "hidden temples", "synonym": null},
+        {"trip_id": 19, "field": "day_title", "quote": "Temples, forests and food!", "synonym": null},
+        {"trip_id": 28, "field": "short_description", "quote": "Gyeongju temples", "synonym": null},
+        {"trip_id": 40, "field": "description", "quote": "ancient temples", "synonym": null},
+        {"trip_id": 45, "field": "short_description", "quote": "the temples and markets of Kathmandu", "synonym": null},
+        {"trip_id": 47, "field": "description", "quote": "remnants of ancient temples", "synonym": null}
+      ],
+      "excluded": {
+        "37": "mosques, not temples",
+        "43": "mosques and madrasas, not temples",
+        "48": "'Temple Bar' is a pub district"
+      }
+    }
+  ]
+}
