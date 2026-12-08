@@ -52,12 +52,11 @@ def chat_history(
     history: list[dict[str, str]],
     badges: list[str],
     degraded: bool,
-    expanded: bool,
 ) -> None:
     """Render the conversation in an expander, with the last reply's Change badges."""
     if not history:
         return
-    with st.expander(f"Conversation ({len(history)} messages)", expanded=expanded):
+    with st.expander(f"Conversation ({len(history)} messages)", expanded=True):
         for i, entry in enumerate(history):
             with st.chat_message(entry["role"]):
                 if degraded and i == len(history) - 1:
@@ -164,17 +163,10 @@ def alternatives_block(alternatives: list[AlternativeOut]) -> None:
             trip_card(trip)
 
 
-def results(
-    response: SearchOut,
-    assistant: bool,
-    refine: Callable[[], None],
-    send_message: Callable[[str], None],
-) -> None:
+def results(response: SearchOut, send_message: Callable[[str], None]) -> None:
     """Render trips, or the no-match prompt with Alternatives and Suggestions."""
     if not response.results:
         st.markdown("**No exact match**")
-        if not assistant:
-            st.button("Refine with AI", key="refine", type="primary", on_click=refine)
         alternatives_block(response.alternatives)
         labels = {alt.label for alt in response.alternatives}
         extra = [t for t in response.suggestions if t not in labels]
