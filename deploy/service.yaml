@@ -1,0 +1,74 @@
+# Cloud Run service definition. Deploy with (README, "Deploy"):
+#   gcloud run services replace deploy/service.yaml --project YOUR_GCP_PROJECT --region YOUR_REGION
+# Replace every YOUR_* value first. No key lives in this file: the two secrets come from Secret Manager.
+apiVersion: serving.knative.dev/v1
+kind: Service
+metadata:
+  name: trip-finder
+  annotations:
+    run.googleapis.com/ingress: all
+spec:
+  template:
+    metadata:
+      annotations:
+        # One instance: Streamlit session state is per instance (ADR-0013).
+        autoscaling.knative.dev/minScale: "1"
+        autoscaling.knative.dev/maxScale: "1"
+        # Start the backend sidecar first and wait for its startup probe.
+        run.googleapis.com/container-dependencies: '{"frontend": ["backend"]}'
+    spec:
+      containerConcurrency: 80
+      timeoutSeconds: 300
+      serviceAccountName: YOUR_SERVICE_ACCOUNT@YOUR_GCP_PROJECT.iam.gserviceaccount.com
+      containers:
+        # Ingress container: the only one with a port.
+        - name: frontend
+          image: YOUR_REGION-docker.pkg.dev/YOUR_GCP_PROJECT/YOUR_REPO/trip-finder-frontend:YOUR_TAG
+          ports:
+            - containerPort: 8501
+          env:
+            - name: API_URL
+              value: http://localhost:8000
+          resources:
+            limits:
+              cpu: "1"
+              memory: 512Mi
+        # Sidecar: reached on localhost only, no port, so no public URL.
+        - name: backend
+          image: YOUR_REGION-docker.pkg.dev/YOUR_GCP_PROJECT/YOUR_REPO/trip-finder-backend:YOUR_TAG
+          env:
+            - name: DEMO_TODAY
+              value: "2026-10-16"
+            - name: LLM_MODEL
+              value: claude-haiku-5-5
+            - name: LLM_EFFORT
+              value: low
+            - name: PROMPT_VERSION
+              value: v3
+            - name: TRACE_SOURCE
+              value: dev
+            - name: LANGFUSE_PUBLIC_KEY
+              value: YOUR_LANGFUSE_PUBLIC_KEY
+            - name: LANGFUSE_BASE_URL
+              value: https://cloud.langfuse.com
+            - name: ANTHROPIC_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: YOUR_ANTHROPIC_SECRET_NAME
+                  key: latest
+            - name: LANGFUSE_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: YOUR_LANGFUSE_SECRET_NAME
+                  key: latest
+          resources:
+            limits:
+              cpu: "1"
+              memory: 512Mi
+          startupProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 12
