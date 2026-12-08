@@ -1,4 +1,4 @@
-"""Tool registry: the wire schema the model receives and argument validation."""
+"""Agent tools: the wire schema the model receives and argument validation."""
 
 import json
 from pathlib import Path
@@ -7,7 +7,7 @@ from typing import Any
 import pytest
 
 from agent.context import ToolOutcome, TurnContext
-from agent.tools import ToolRegistry, build_registry
+from agent.tools import Tool, build_tools, run_tool
 from catalog import Catalog, load_catalog
 from config import Settings
 from search import SearchState
@@ -23,30 +23,26 @@ def catalog() -> Catalog:
 
 
 @pytest.fixture(scope="module")
-def registry(catalog: Catalog) -> ToolRegistry:
-    return build_registry(catalog)
+def tools(catalog: Catalog) -> dict[str, Tool]:
+    return build_tools(catalog)
 
 
 def _run(
-    registry: ToolRegistry,
+    tools: dict[str, Tool],
     catalog: Catalog,
     name: str,
     args: dict[str, Any],
     state: SearchState | None = None,
 ) -> tuple[ToolOutcome, TurnContext]:
     ctx = TurnContext(state=state or SearchState(), catalog=catalog, today=TODAY)
-    return registry.run(ctx, name, args), ctx
-
-
-def test_registry_lists_the_tools_in_order(registry: ToolRegistry) -> None:
-    assert [p["name"] for p in registry.params] == TOOL_NAMES
+    return run_tool(tools, ctx, name, args), ctx
 
 
 @pytest.mark.parametrize("name", TOOL_NAMES)
 def test_tool_definition_matches_its_snapshot(
-    registry: ToolRegistry, name: str
+    tools: dict[str, Tool], name: str
 ) -> None:
-    param = next(p for p in registry.params if p["name"] == name)
+    param = tools[name].param
     path = SNAPSHOTS / f"{name}.json"
     actual = json.dumps(param, indent=2, ensure_ascii=False) + "\n"
     if Settings().update_snapshots:
@@ -57,9 +53,9 @@ def test_tool_definition_matches_its_snapshot(
 
 @pytest.mark.parametrize("name", TOOL_NAMES)
 def test_wire_schema_has_no_refs_titles_defaults_or_root_description(
-    registry: ToolRegistry, name: str
+    tools: dict[str, Tool], name: str
 ) -> None:
-    param = next(p for p in registry.params if p["name"] == name)
+    param = tools[name].param
     schema = param["input_schema"]
     text = json.dumps(schema)
 
@@ -83,11 +79,11 @@ def test_wire_schema_has_no_refs_titles_defaults_or_root_description(
     ],
 )
 def test_update_search_state_valid_args(
-    registry: ToolRegistry, catalog: Catalog, args: dict, check: Any
+    tools: dict[str, Tool], catalog: Catalog, args: dict, check: Any
 ) -> None:
     start = SearchState(destinations=["Japan"], max_price=2000)
 
-    outcome, ctx = _run(registry, catalog, "update_search_state", args, start)
+    outcome, ctx = _run(tools, catalog, "update_search_state", args, start)
 
     assert outcome.is_error is False
     assert check(ctx.state)
@@ -110,9 +106,9 @@ def test_update_search_state_valid_args(
     ],
 )
 def test_update_search_state_invalid_args_name_field_and_reason(
-    registry: ToolRegistry, catalog: Catalog, args: dict, field: str, reason: str
+    tools: dict[str, Tool], catalog: Catalog, args: dict, field: str, reason: str
 ) -> None:
-    outcome, ctx = _run(registry, catalog, "update_search_state", args)
+    outcome, ctx = _run(tools, catalog, "update_search_state", args)
 
     assert outcome.is_error is True
     assert outcome.content.startswith("Patch rejected; the state is unchanged. ")
@@ -125,10 +121,10 @@ def test_update_search_state_invalid_args_name_field_and_reason(
 
 
 def test_update_search_state_error_lists_options_unquoted(
-    registry: ToolRegistry, catalog: Catalog
+    tools: dict[str, Tool], catalog: Catalog
 ) -> None:
     outcome, _ = _run(
-        registry,
+        tools,
         catalog,
         "update_search_state",
         {"set": {"moods": {"relax": "extreme"}}},
@@ -138,12 +134,12 @@ def test_update_search_state_error_lists_options_unquoted(
 
 
 def test_get_trip_details_valid_and_invalid_args(
-    registry: ToolRegistry, catalog: Catalog
+    tools: dict[str, Tool], catalog: Catalog
 ) -> None:
-    ok, _ = _run(registry, catalog, "get_trip_details", {"trip_id": 2})
-    unknown, _ = _run(registry, catalog, "get_trip_details", {"trip_id": 9999})
-    wrong_type, _ = _run(registry, catalog, "get_trip_details", {"trip_id": "two"})
-    missing, _ = _run(registry, catalog, "get_trip_details", {})
+    ok, _ = _run(tools, catalog, "get_trip_details", {"trip_id": 2})
+    unknown, _ = _run(tools, catalog, "get_trip_details", {"trip_id": 9999})
+    wrong_type, _ = _run(tools, catalog, "get_trip_details", {"trip_id": "two"})
+    missing, _ = _run(tools, catalog, "get_trip_details", {})
 
     assert ok.is_error is False
     assert unknown.is_error is True
@@ -154,16 +150,16 @@ def test_get_trip_details_valid_and_invalid_args(
 
 
 def test_answer_faq_valid_and_invalid_args(
-    registry: ToolRegistry, catalog: Catalog
+    tools: dict[str, Tool], catalog: Catalog
 ) -> None:
-    ok, _ = _run(registry, catalog, "answer_faq", {"question": "visa?"})
+    ok, _ = _run(tools, catalog, "answer_faq", {"question": "visa?"})
     lower, _ = _run(
-        registry, catalog, "answer_faq", {"question": "visa?", "destination": "japan"}
+        tools, catalog, "answer_faq", {"question": "visa?", "destination": "japan"}
     )
     unknown, _ = _run(
-        registry, catalog, "answer_faq", {"question": "x", "destination": "Atlantis"}
+        tools, catalog, "answer_faq", {"question": "x", "destination": "Atlantis"}
     )
-    missing, _ = _run(registry, catalog, "answer_faq", {})
+    missing, _ = _run(tools, catalog, "answer_faq", {})
 
     assert ok.is_error is False
     assert lower.is_error is False
@@ -175,9 +171,9 @@ def test_answer_faq_valid_and_invalid_args(
 
 
 def test_unknown_tool_is_an_error_outcome(
-    registry: ToolRegistry, catalog: Catalog
+    tools: dict[str, Tool], catalog: Catalog
 ) -> None:
-    outcome, _ = _run(registry, catalog, "book_trip", {})
+    outcome, _ = _run(tools, catalog, "book_trip", {})
 
     assert outcome.is_error is True
     assert "update_search_state" in outcome.content

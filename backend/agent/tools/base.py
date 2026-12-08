@@ -3,10 +3,10 @@ from dataclasses import dataclass
 from functools import cached_property
 from typing import Any
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 
 from agent.context import ToolOutcome, TurnContext
-from agent.tools.schema import wire_schema
+from agent.tools.schema import describe_errors, wire_schema
 
 
 @dataclass(frozen=True)
@@ -40,3 +40,17 @@ class Tool:
             "strict": self.strict,
             "input_schema": schema,
         }
+
+    def run(self, ctx: TurnContext, args: dict[str, Any]) -> ToolOutcome:
+        """Validate `args` and run the handler.
+
+        Invalid arguments are an error outcome, not an exception.
+        """
+        try:
+            parsed = self.args_model.model_validate(args)
+        except ValidationError as exc:
+            message = self.invalid_prefix + describe_errors(
+                exc, self.param["input_schema"]
+            )
+            return ToolOutcome(message, is_error=True)
+        return self.handler(ctx, parsed)
