@@ -120,6 +120,7 @@ async def run_case(
             scores = score_turn(
                 turn=turn,
                 response=result.response,
+                message=result.response.message,
                 tool_calls=result.tool_calls,
                 catalog=agent.catalog,
                 today=today,
@@ -199,10 +200,19 @@ def summarize(
         leaks = agg.leaks
         for name, target in SCORE_TARGETS.model_dump().items():
             value = getattr(agg, name)
+            if value is None:
+                lines.append(f"  {name:<22}   n/a  target >= {target:.2f}")
+                continue
             flag = "ok" if value >= target else "MISSED"
             lines.append(f"  {name:<22}{value:6.2f}  target >= {target:.2f}  {flag}")
-        lines.append(f"  {'alternatives_match':<22}{agg.alternatives_match:6.2f}")
-        for name in ("trip_order", "faq_match"):
+        for name in (
+            "alternatives_match",
+            "alternatives_exact",
+            "no_results_match",
+            "no_results_explained",
+            "trip_order",
+            "faq_match",
+        ):
             value = getattr(agg, name)
             lines.append(
                 f"  {name:<22}" + ("   n/a" if value is None else f"{value:6.2f}")
@@ -214,6 +224,11 @@ def summarize(
         )
         lines.append(
             f"  {'leaks':<22}{leaks:6d}  target 0      {'ok' if not leaks else 'FAIL'}"
+        )
+        ungrounded = agg.ungrounded
+        lines.append(
+            f"  {'ungrounded':<22}{ungrounded:6d}  target 0      "
+            f"{'ok' if not ungrounded else 'MISSED'}"
         )
     if latencies_s:
         p95 = _percentile(latencies_s, 95)
