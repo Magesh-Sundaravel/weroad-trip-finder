@@ -20,3 +20,5 @@ The LLM must turn words into search changes, but it must never decide bookabilit
 ADR-0009 supersedes "The schema is strict" for `update_search_state`: it is sent non-strict, still lists the catalog enums, and code re-validates every Patch. The other tools stay strict.
 
 ADR-0011 removes `search_trips`: an empty Patch to `update_search_state` searches the current state.
+
+ADR-0015 amends "Page filter changes call a no-LLM `POST /search`": a new query typed in the bar also goes to `/chat`.
