@@ -125,6 +125,13 @@ def _departures(node: object) -> list[dict]:
         {},
         # Zero strict results, so the body carries alternatives instead.
         {"destinations": ["Japan"], "date_from": "2026-10-17", "date_to": "2026-10-20"},
+        # A window that starts before Demo today, in both date modes.
+        {"date_from": "2026-01-01", "date_to": "2026-12-31", "date_mode": "fit"},
+        {"date_from": "2026-01-01", "date_to": "2026-12-31", "date_mode": "start"},
+        {"continents": ["Asia"], "max_price": 1500},
+        {"travelers": 6},
+        # Only past dates: zero strict results, so alternatives are built.
+        {"destinations": ["Japan"], "date_from": "2026-01-01", "date_to": "2026-01-10"},
     ],
 )
 def test_rule_1_only_bookable_departures_anywhere_in_the_response(
