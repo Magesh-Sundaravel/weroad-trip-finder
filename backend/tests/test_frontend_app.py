@@ -579,6 +579,19 @@ def test_a_degraded_reply_is_a_warning_and_results_stay(
     assert "Japan Classic" in shown(app)
 
 
+def test_a_manual_search_clears_the_degraded_warning(
+    app: AppTest, stub: StubClient
+) -> None:
+    stub.reply_state = {"text": None, "date_mode": "fit"}
+    stub.degraded = True
+    send(app, "hmm")
+    assert app.warning
+
+    app.button(key="search").click().run()
+
+    assert not app.warning
+
+
 def test_faq_links_in_a_reply_stay_clickable_markdown(
     app: AppTest, stub: StubClient
 ) -> None:

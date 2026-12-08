@@ -127,6 +127,7 @@ def run_search(client: ApiClient) -> None:
         st.session_state.state = response.state
         st.session_state.response = response
         st.session_state.badges = []
+        st.session_state.degraded = False
 
 
 def main() -> None:

@@ -14,7 +14,7 @@ class SearchRequest(BaseModel):
     """Body of `POST /search`.
 
     Attributes:
-        state: The Page state, or the state after a sidebar filter edit.
+        state: The Page state, or the stored state with the Page fields applied.
     """
 
     model_config = ConfigDict(extra="forbid")

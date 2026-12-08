@@ -40,9 +40,9 @@ def change_badges(before: dict[str, Any], after: dict[str, Any]) -> list[str]:
         if (before.get("moods") or {}).get(mood) != score
     ]
     badges += [EFFORT.get(changed("max_physical"))]
+    values = {f: changed(f) for f in VALUE_FORMATS}
     badges += [
-        VALUE_FORMATS[f].format(changed(f)) if changed(f) is not None else None
-        for f in VALUE_FORMATS
+        VALUE_FORMATS[f].format(v) if v is not None else None for f, v in values.items()
     ]
     badges += [label for f, label in FLAG_LABELS.items() if changed(f) is True]
     return [b for b in badges if b]
