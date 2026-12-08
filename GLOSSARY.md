@@ -12,6 +12,10 @@ _Avoid_: date type, date match
 A labelled zero-results option ("Keep X, change Y") that drops one constraint of the **SearchState** and ranks the remaining trips by distance to it. A search returns at most 2.
 _Avoid_: fallback, suggestion, relaxed result
 
+**Change badge**:
+A label under an assistant reply naming a **SearchState** field that the turn changed, found by comparing the state before the message with the state the reply returns.
+_Avoid_: chip, diff, state chip
+
 **Departure**:
 One dated run of a trip, with its own dates, price, sales status and seats. Each trip has several. The source data calls it a `tour`.
 _Avoid_: tour, date, session
