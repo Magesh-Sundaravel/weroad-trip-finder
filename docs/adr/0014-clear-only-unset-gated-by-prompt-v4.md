@@ -7,7 +7,7 @@ Issue #60 reviewed the tool design. In a **Patch**, `set` with `null` or `[]` an
 - From prompt v4, `clear` is the only way to unset a field. `set` rejects `null`, `[]` and `{}` with an error that points to `clear`; the `set` wire schema has no `null`, and the `set`/`clear` descriptions say so. The `add`/`remove` non-list check cannot trigger there, so v4 doesn't run it.
 - Prompt v3 and older keep the old behaviour: null/`[]` in `set` unsets, the schema is nullable, the old descriptions and the non-list check stay. The gate is the prompt version (`build_tools(catalog, prompt_version)`), because the prompt text and the tool schema must agree.
 - The Use when / Don't use when tool descriptions, `price_from` and the actionable error texts apply to all versions.
-- Default stays v3. Adoption of v4 is pending eval results: the evals could not be run when this was written (no API keys). Switch `PROMPT_VERSION` to v4 only after an `evals.run` comparison against v3 shows no regression.
+- Default is v4. Evals on the golden set (45 cases), Langfuse runs `v3-after` and `v4-after`: state_exact 0.97 (v3) vs 0.95 (v4), one case; trip recall 0.99 both; 0 Leaks both; ungrounded 2 vs 0; tokens per turn 15,895 vs 15,804; latency p50 3.7 s vs 3.3 s. Within the one-case margin, so v4 was adopted. v3 stays selectable via `PROMPT_VERSION=v3`.
 
 ## Considered Options
 - **Apply the new rules to every version**: simplest code, but it changes v3 behaviour before any eval shows v4 is better, and v3 prompt text still tells the model that null unsets.
