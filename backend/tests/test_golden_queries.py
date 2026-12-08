@@ -77,7 +77,7 @@ def test_beach_holiday_under_600(catalog):
     state = SearchState(travel_types=["Beach Life"], max_price=600)
     result = search(state, catalog, TODAY)
 
-    # Neither filter is relaxed (ADR-0017): no alternatives, remove-a-filter hint.
+    # Neither filter is relaxed (ADR-0016): no alternatives, remove-a-filter hint.
     assert result.hits == ()
     assert result.alternatives == ()
     assert result.no_results.suggest_remove == ("budget", "travel_types")
