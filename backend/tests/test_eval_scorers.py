@@ -628,6 +628,8 @@ def test_no_results_match(expected: dict | None, actual: object, score: int) -> 
         ("2 seats left for 12 days.", 0),
         ("There are 19 European trips with 126 departures.", 0),
         ("It costs 1,234 euros.", 1),
+        ("I've sorted the 11 December trips by price.", 0),
+        ("The 11 December departure is full.", 1),
     ],
     ids=[
         "shown-price-and-date",
@@ -640,6 +642,8 @@ def test_no_results_match(expected: dict | None, actual: object, score: int) -> 
         "plain-numbers",
         "european-is-not-euro",
         "euros-plural",
+        "a-count-of-december-trips",
+        "a-date-is-still-a-date",
     ],
 )
 def test_ungrounded_counts_prices_and_dates_not_in_the_data(

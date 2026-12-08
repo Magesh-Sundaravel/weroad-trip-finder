@@ -333,7 +333,7 @@ _PRICE = re.compile(
 )
 _ISO = re.compile(r"\b(\d{4})-(\d{2})-(\d{2})\b")
 _DAY_MONTH = re.compile(
-    rf"\b(\d{{1,2}})(?:st|nd|rd|th)?(?:\s?[–-]\s?(\d{{1,2}})(?:st|nd|rd|th)?)?\s+({_MONTH})\b",
+    rf"\b(\d{{1,2}})(?:st|nd|rd|th)?(?:\s?[–-]\s?(\d{{1,2}})(?:st|nd|rd|th)?)?\s+({_MONTH})\b(?!\s+trips\b)",
     re.IGNORECASE,
 )
 _MONTH_DAY = re.compile(rf"\b({_MONTH})\s+(\d{{1,2}})(?:st|nd|rd|th)?\b", re.IGNORECASE)
