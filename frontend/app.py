@@ -3,6 +3,7 @@
 from datetime import date
 from typing import Any
 
+import components
 import streamlit as st
 from api_client import ApiClient, ApiError, SearchOut
 from config import get_settings
@@ -43,6 +44,11 @@ def search(client: ApiClient, state: dict[str, Any]) -> SearchOut | None:
         return None
 
 
+def send_message(text: str) -> None:
+    """Stub until the chat panel (#50) exists: park the message for it to send."""
+    st.session_state.pending_message = text
+
+
 def main() -> None:
     """Render the page; call the backend only when the Page state changed."""
     st.title("WeRoad trip finder")
@@ -67,9 +73,7 @@ def main() -> None:
     )
     response = st.session_state.get("response")
     if response is not None:
-        for trip in response.results:
-            st.markdown(f"**{trip.title}** - {trip.destination}")
-        st.markdown(f"showing {len(response.results)} of {response.total_trips} trips")
+        components.results(response, send_message)
 
 
 main()
