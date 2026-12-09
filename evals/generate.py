@@ -924,6 +924,30 @@ CASES = [
         ],
         tags=["judgement"],
     ),
+    case(
+        "zero-unoffered-place",
+        "zero-results",
+        "A place with no trips (Brazil, an Unoffered place, ADR-0020): the model sets it as a destination, never as text, so search finds nothing and the destination Alternative shows Latin America trips (the page needs a button, rule 2). Text stays unset: an exact state catches Brazil written as text.",
+        [
+            t(
+                "I'd like to go to Brazil",
+                {"destinations": ["Brazil"]},
+                ["rule:2", "ADR-0020", "glossary:Unoffered place"],
+            )
+        ],
+    ),
+    case(
+        "zero-unoffered-place-with-dates",
+        "zero-results",
+        "Brazil in December (a vague month, start): dropping the dates still finds nothing, so only the destination Alternative is offered, and it keeps December (Latin America trips departing then).",
+        [
+            t(
+                "Brazil in December",
+                {"destinations": ["Brazil"], **DEC},
+                ["rule:2", "ADR-0020", "glossary:Unoffered place", "D1"],
+            )
+        ],
+    ),
 ]
 
 

@@ -5,6 +5,7 @@ from typing import Self
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, model_validator
 
 from catalog import Catalog, PhysicalRating
+from catalog.continents import NEARBY_BY_UNOFFERED_PLACE
 
 
 class DateMode(StrEnum):
@@ -108,6 +109,10 @@ class SearchState(BaseModel):
     def check_against(self, catalog: Catalog) -> None:
         """Reject destinations, continents, travel types and moods not in `catalog`.
 
+        A place with no trips that `NEARBY_BY_UNOFFERED_PLACE` names is a valid
+        destination (ADR-0020): it matches nothing and relaxation offers the
+        destinations near it.
+
         Args:
             catalog: The catalog whose values are valid.
 
@@ -115,7 +120,11 @@ class SearchState(BaseModel):
             ValueError: A value is unknown; the message lists the valid options.
         """
         trips = catalog.trips
-        _check_known("destination", self.destinations, {t.destination for t in trips})
+        _check_known(
+            "destination",
+            self.destinations,
+            {t.destination for t in trips} | set(NEARBY_BY_UNOFFERED_PLACE),
+        )
         _check_known("continent", self.continents, {t.continent for t in trips})
         _check_known(
             "travel type",

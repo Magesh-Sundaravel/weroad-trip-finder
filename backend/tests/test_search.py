@@ -787,3 +787,47 @@ def test_real_data_cooking_class_ranks_bali_before_costa_rica():
     bali = next(i for i, t in enumerate(titles) if t.startswith("Bali"))
     costa_rica = next(i for i, t in enumerate(titles) if t.startswith("Costa Rica"))
     assert bali < costa_rica
+
+
+def _latin_america_catalog() -> Catalog:
+    return catalog_of(
+        trip(1, [dep("a")], destination="Peru", continent="America"),
+        trip(2, [dep("b")], destination="Argentina", continent="America"),
+        trip(3, [dep("c")], destination="Canada", continent="America"),
+        trip(4, [dep("d")], destination="Spain"),
+    )
+
+
+def test_a_place_with_no_trips_offers_its_region_as_a_destination_alternative():
+    result = run(_latin_america_catalog(), destinations=["Brazil"])
+
+    assert result.hits == ()
+    [alt] = result.alternatives
+    assert alt.relaxed == "destination"
+    assert alt_trip_ids(alt) == [1, 2]  # Latin America only: not Canada, not Spain
+
+
+def test_a_place_with_no_trips_keeps_the_other_filters_in_its_alternative():
+    cat = catalog_of(
+        trip(1, [dep("a", priceEur=500)], destination="Peru", continent="America"),
+        trip(
+            2, [dep("b", priceEur=3000)], destination="Argentina", continent="America"
+        ),
+    )
+    result = run(cat, destinations=["Brazil"], max_price=1000)
+
+    [alt] = result.alternatives
+    assert alt_trip_ids(alt) == [1]
+
+
+def test_a_place_with_no_trips_next_to_an_offered_one_searches_the_offered_one():
+    result = run(_latin_america_catalog(), destinations=["Peru", "Brazil"])
+
+    assert hit_ids(result) == [1]
+    assert result.alternatives == ()
+
+
+def test_an_offered_destination_with_no_same_continent_trip_keeps_the_dead_end():
+    result = run(catalog_of(trip(1, [])), destinations=["Italy"])
+
+    assert result.alternatives == ()

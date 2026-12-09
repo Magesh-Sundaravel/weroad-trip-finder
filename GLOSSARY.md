@@ -52,6 +52,10 @@ _Avoid_: diff, update, delta
 The lowest price among a trip's bookable **Departures** that match the search. It is a floor, not the price of any one date.
 _Avoid_: starting price, base price (`basePriceEur` is a different source field)
 
+**Unoffered place**:
+A place users ask for that has no trips in the data ("Brazil"), listed by hand in `NEARBY_BY_UNOFFERED_PLACE` with the region or continent whose destinations are offered instead (ADR-0020). The LLM sets it as a destination, never as `text`; the search finds nothing and the destination **Alternative** shows trips nearby.
+_Avoid_: missing country, unknown destination
+
 **Region alias**:
 A region users name that isn't a continent in the data ("Latin America"), mapped by hand to a list of destinations (ADR-0005). The LLM sets those destinations, not a continent.
 _Avoid_: region, sub-continent

@@ -5,6 +5,7 @@ import pytest
 from agent import build_agent
 from agent.prompt import render_system_prompt
 from catalog import Catalog, load_catalog
+from catalog.continents import NEARBY_BY_UNOFFERED_PLACE
 from config import Settings
 from tests.test_search import REAL_DATA
 
@@ -37,8 +38,9 @@ def test_tool_enums_are_the_sorted_catalog_values(catalog: Catalog) -> None:
     raw = _raw_trips()
     props = _patch_tool(catalog)["input_schema"]["properties"]["set"]["properties"]
 
+    # The default prompt is v10: places with no trips are valid destinations too.
     assert props["destinations"]["items"]["enum"] == sorted(
-        {t["destination"] for t in raw}
+        {t["destination"] for t in raw} | set(NEARBY_BY_UNOFFERED_PLACE)
     )
     assert props["travel_types"]["items"]["enum"] == sorted(
         {tt for t in raw for tt in t["travelTypes"]}
@@ -67,8 +69,8 @@ def test_prompt_maps_latin_america_to_its_destinations(catalog: Catalog) -> None
     ) in prompt
 
 
-def test_default_prompt_version_is_v9() -> None:
-    assert Settings(_env_file=None).prompt_version == "v9"
+def test_default_prompt_version_is_v10() -> None:
+    assert Settings(_env_file=None).prompt_version == "v10"
 
 
 def test_v4_prompt_makes_clear_the_only_unset_and_v3_does_not_say_so(
@@ -189,3 +191,15 @@ def test_v9_prompt_keeps_a_month_named_alone_whole(catalog: Catalog) -> None:
     assert "never move the start to Demo today" in v9
     assert "never move the start to Demo today" not in v8
     assert "$" not in v9
+
+
+def test_v10_prompt_lists_places_with_no_trips_and_forbids_text_for_them(
+    catalog: Catalog,
+) -> None:
+    v9 = render_system_prompt(catalog, "v9")
+    v10 = render_system_prompt(catalog, "v10")
+
+    assert "Places with no trips" in v10
+    assert "Brazil" in v10 and "Brazil" not in v9
+    assert "Never put such a place in `text`" in v10
+    assert "$" not in v10
