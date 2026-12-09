@@ -25,7 +25,7 @@ spec:
         - name: frontend
           image: YOUR_REGION-docker.pkg.dev/YOUR_GCP_PROJECT/YOUR_REPO/trip-finder-frontend:YOUR_TAG
           ports:
-            - containerPort: 8501
+            - containerPort: 8080
           env:
             - name: API_URL
               value: http://localhost:8000
@@ -44,7 +44,7 @@ spec:
             - name: LLM_EFFORT
               value: low
             - name: PROMPT_VERSION
-              value: v3
+              value: v10
             - name: TRACE_SOURCE
               value: dev
             - name: LANGFUSE_PUBLIC_KEY
