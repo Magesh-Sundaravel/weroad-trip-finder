@@ -41,3 +41,47 @@ gcloud run services add-iam-policy-binding trip-finder --project YOUR_GCP_PROJEC
 ```
 
 No key is in the repo, the images or the service definition; the two secrets come from Secret Manager.
+
+## Automatic deploy (GitHub Actions)
+
+`.github/workflows/deploy.yml` deploys after `CI` passes on `main`, or by hand from the Actions tab (ADR-0022). Do the "once" steps above first (secrets, first manual deploy, public access), then this one-time setup. Replace the uppercase values.
+
+```bash
+PROJECT=YOUR_GCP_PROJECT
+REPO=YOUR_GITHUB_OWNER/YOUR_GITHUB_REPO   # for example Magesh-Sundaravel/weroad-trip-finder
+PROJECT_NUMBER=$(gcloud projects describe $PROJECT --format='value(projectNumber)')
+
+# deployer service account (separate from the runtime one)
+gcloud iam service-accounts create trip-finder-deployer --project $PROJECT
+DEPLOYER=trip-finder-deployer@$PROJECT.iam.gserviceaccount.com
+for ROLE in roles/run.admin roles/artifactregistry.writer; do
+  gcloud projects add-iam-policy-binding $PROJECT --member=serviceAccount:$DEPLOYER --role=$ROLE
+done
+# lets the deployer start the service as the runtime account
+gcloud iam service-accounts add-iam-policy-binding YOUR_SERVICE_ACCOUNT@$PROJECT.iam.gserviceaccount.com \
+  --project $PROJECT --member=serviceAccount:$DEPLOYER --role=roles/iam.serviceAccountUser
+
+# workload identity pool and provider, limited to this repository
+gcloud iam workload-identity-pools create github --project $PROJECT --location=global
+gcloud iam workload-identity-pools providers create-oidc github-actions --project $PROJECT --location=global \
+  --workload-identity-pool=github --issuer-uri=https://token.actions.githubusercontent.com \
+  --attribute-mapping=google.subject=assertion.sub,attribute.repository=assertion.repository \
+  --attribute-condition="assertion.repository=='$REPO'"
+gcloud iam service-accounts add-iam-policy-binding $DEPLOYER --project $PROJECT \
+  --role=roles/iam.workloadIdentityUser \
+  --member="principalSet://iam.googleapis.com/projects/$PROJECT_NUMBER/locations/global/workloadIdentityPools/github/attribute.repository/$REPO"
+
+# the value for WIF_PROVIDER below
+echo "projects/$PROJECT_NUMBER/locations/global/workloadIdentityPools/github/providers/github-actions"
+```
+
+Then add these as **repository variables** (GitHub: Settings → Secrets and variables → Actions → Variables). None is a secret, so they are variables, not secrets.
+
+| Variable | Value |
+| --- | --- |
+| `GCP_PROJECT`, `GCP_REGION`, `AR_REPO` | same as the placeholders above |
+| `RUNTIME_SERVICE_ACCOUNT` | the runtime account's name, without `@project...` |
+| `ANTHROPIC_SECRET_NAME`, `LANGFUSE_SECRET_NAME` | the two Secret Manager secret names |
+| `LANGFUSE_PUBLIC_KEY` | `pk-lf-...` |
+| `WIF_PROVIDER` | the path printed by the last command |
+| `DEPLOYER_SERVICE_ACCOUNT` | `trip-finder-deployer@YOUR_GCP_PROJECT.iam.gserviceaccount.com` |
