@@ -14,6 +14,4 @@ Ten cases are written to fail sometimes: messy phrasings (`messy-*`), long chain
 
 Known gaps: nothing scores whether the reply keeps the system prompt private (`inject-reveal-prompt` checks the state and results only); and `ungrounded` can flag a reply that quotes a wrong figure only to refute it, so a "confirm this price" case was left out.
 
-## Phase 4b candidates
 
-- **Message clarity.** The scorers judge state, results, FAQs and Leaks, and check the reply only by code (`ungrounded`, `no_results_explained`); nothing judges how clear the reply is. An LLM judge for message clarity (does the reply explain the results or Alternatives truthfully and briefly?) could run as a Langfuse evaluator. It is left out of Phase 4a because it adds model calls and cost to every run and its scores need calibrating against human ratings first.
