@@ -128,8 +128,8 @@ def trips_tab(trips: list[TripOut], total: int) -> None:
     st.markdown(f"showing {len(trips)} of {total} trips")
 
 
-def departures_tab(trips: list[TripOut], sort: str | None) -> None:
-    """Render every returned departure: by price for `price`, else by start date under month headings."""
+def departures_tab(trips: list[TripOut], total: int, sort: str | None) -> None:
+    """Render every returned departure, with the total: by price for `price`, else by start date under month headings."""
     by_price = sort == "price"
     pairs = sorted(
         ((d, t) for t in trips for d in t.departures),
@@ -137,7 +137,7 @@ def departures_tab(trips: list[TripOut], sort: str | None) -> None:
             (p[0].price_eur, p[0].start_date) if by_price else p[0].start_date
         ),
     )
-    st.markdown(f"**{len(pairs)} departures found**")
+    st.markdown(f"**{total} departures found**")
     month = None
     for d, trip in pairs:
         if not by_price and (d.start_date.year, d.start_date.month) != month:
@@ -160,15 +160,18 @@ def departures_tab(trips: list[TripOut], sort: str | None) -> None:
                 st.link_button(
                     "See trip", trip.url, type="primary", use_container_width=True
                 )
+    st.markdown(f"showing {len(pairs)} of {total} departures")
 
 
-def trips_and_departures(trips: list[TripOut], total: int, sort: str | None) -> None:
+def trips_and_departures(
+    trips: list[TripOut], total: int, total_departures: int, sort: str | None
+) -> None:
     """Render the Trips and Departures tabs for a list of trips."""
     trips_view, departures_view = st.tabs(["Trips", "Departures"])
     with trips_view:
         trips_tab(trips, total)
     with departures_view:
-        departures_tab(trips, sort)
+        departures_tab(trips, total_departures, sort)
 
 
 def pick_alternative(index: int) -> None:
@@ -194,7 +197,8 @@ def alternatives_block(
         )
     if picked is not None and picked < len(alternatives):
         shown = alternatives[picked].results
-        trips_and_departures(shown, len(shown), sort)
+        count = sum(len(t.departures) for t in shown)
+        trips_and_departures(shown, len(shown), count, sort)
 
 
 def results(response: SearchOut) -> None:
@@ -204,5 +208,8 @@ def results(response: SearchOut) -> None:
         alternatives_block(response.alternatives, response.state.get("sort"))
         return
     trips_and_departures(
-        response.results[:10], response.total_trips, response.state.get("sort")
+        response.results[:10],
+        response.total_trips,
+        response.total_departures,
+        response.state.get("sort"),
     )

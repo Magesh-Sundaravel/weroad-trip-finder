@@ -73,6 +73,7 @@ class StubClient:
         self.fail = False
         self.results = [trip()]
         self.total = 12
+        self.total_departures = 36
         self.alternatives: list[AlternativeOut] = []
         self.no_results: NoResultsOut | None = None
         self.suggestions: list[str] = []
@@ -103,6 +104,7 @@ class StubClient:
             state=self.reply_state,
             results=self.results,
             total_trips=self.total,
+            total_departures=self.total_departures,
             alternatives=self.alternatives,
             no_results=self.no_results,
             suggestions=self.suggestions,
@@ -118,6 +120,7 @@ class StubClient:
             state=state,
             results=self.results,
             total_trips=self.total,
+            total_departures=self.total_departures,
             alternatives=self.alternatives,
             no_results=self.no_results,
             suggestions=self.suggestions,
@@ -471,6 +474,8 @@ def test_departures_tab_lists_departures_by_start_date_under_month_headings(
         ),
     ]
 
+    stub.total_departures = 3
+
     app.text_input(key="message").set_value("x").run()
 
     tab = app.tabs[1]
@@ -538,6 +543,19 @@ def test_at_most_ten_trips_are_shown_with_the_total(
 
     assert "showing 10 of 25 trips" in shown(app)
     assert "25 trips found" in shown(app)
+
+
+def test_departures_tab_shows_the_total_departures_before_the_cut(
+    app: AppTest, stub: StubClient
+) -> None:
+    stub.results = [trip(f"Trip {i}") for i in range(10)]
+    stub.total_departures = 330
+
+    app.text_input(key="message").set_value("x").run()
+
+    text = " ".join(m.value for m in app.tabs[1].markdown)
+    assert "330 departures found" in text
+    assert "showing 20 of 330 departures" in text
 
 
 def test_zero_results_say_so_and_show_no_remove_buttons(
