@@ -33,6 +33,7 @@ def render_system_prompt(catalog: Catalog, version: str) -> str:
             f"- {region} → destinations {', '.join(dests)}"
             for region, dests in DESTINATIONS_BY_REGION.items()
         ),
+        unoffered=", ".join(vocab.unoffered_places()),
         travel_types=", ".join(vocab.travel_types(catalog)),
         moods=", ".join(vocab.moods(catalog)),
         mood_levels=", ".join(

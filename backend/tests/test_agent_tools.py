@@ -47,7 +47,10 @@ def _run(
 @pytest.mark.parametrize(
     ("name", "version", "snapshot"),
     [(n, "v3", n) for n in TOOL_NAMES]
-    + [("update_search_state", "v4", "update_search_state_v4")],
+    + [
+        ("update_search_state", "v4", "update_search_state_v4"),
+        ("update_search_state", "v10", "update_search_state_v10"),
+    ],
 )
 def test_tool_definition_matches_its_snapshot(
     catalog: Catalog, name: str, version: str, snapshot: str
@@ -383,3 +386,22 @@ def test_unknown_tool_is_an_error_outcome(
 
     assert outcome.is_error is True
     assert "update_search_state" in outcome.content
+
+
+def test_v10_accepts_a_place_with_no_trips_as_a_destination_and_v9_does_not(
+    catalog: Catalog,
+) -> None:
+    args = {"set": {"destinations": ["Brazil"]}}
+    start = SearchState()
+
+    ok, ctx = _run(
+        build_tools(catalog, "v10"), catalog, "update_search_state", args, start
+    )
+    assert not ok.is_error
+    assert ctx.state.destinations == ["Brazil"]
+
+    bad, ctx = _run(
+        build_tools(catalog, "v9"), catalog, "update_search_state", args, start
+    )
+    assert bad.is_error
+    assert ctx.state == start

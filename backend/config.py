@@ -34,7 +34,7 @@ class Settings(BaseSettings):
     data_dir: Path = REPO_ROOT / "data"
     llm_model: str = "claude-haiku-5-5"
     llm_effort: Literal["low", "medium", "high", "xhigh", "max"] = "low"
-    prompt_version: str = "v9"
+    prompt_version: str = "v10"
     anthropic_api_key: SecretStr | None = None
     trace_source: Literal["test", "dev", "eval"] = "dev"
     langfuse_public_key: str | None = None

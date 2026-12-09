@@ -3,6 +3,7 @@ from dataclasses import dataclass
 from datetime import date
 
 from catalog import Catalog, Departure, Trip
+from catalog.continents import nearby_destinations
 from search.hits import scored_hits
 from search.ranking import sorted_order
 from search.results import Alternative, Constraint, Removable, TripHit
@@ -83,7 +84,24 @@ def _clear(**fields: object) -> Callable[[SearchState, Catalog], SearchState]:
 
 
 def _drop_destination(state: SearchState, catalog: Catalog) -> SearchState | None:
-    """Clear destinations but keep their continents (within any continent filter)."""
+    """Clear destinations but keep their continents (within any continent filter).
+
+    A place with no trips (ADR-0020) has no continent in the catalog: it is
+    replaced by the offered destinations near it (a region or continent),
+    inside any continent filter.
+    """
+    nearby = nearby_destinations(state.destinations)
+    if nearby:
+        offered = {t.destination: t.continent for t in catalog.trips}
+        wanted = {*nearby, *(d for d in state.destinations if d in offered)}
+        destinations = sorted(
+            d
+            for d in wanted
+            if d in offered and (not state.continents or offered[d] in state.continents)
+        )
+        if not destinations:
+            return None
+        return state.model_copy(update={"destinations": destinations})
     continents = {
         t.continent for t in catalog.trips if t.destination in state.destinations
     }

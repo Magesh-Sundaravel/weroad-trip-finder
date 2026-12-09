@@ -42,17 +42,24 @@ def _literal(values: Iterable[Any]) -> Any:
     return Literal[tuple(values)]  # type: ignore[valid-type]
 
 
-def _build_args_model(catalog: Catalog, clear_only: bool) -> type[BaseModel]:
+def _build_args_model(
+    catalog: Catalog, clear_only: bool, unoffered: bool = False
+) -> type[BaseModel]:
     """Build the Patch args model, with enums from the catalog.
 
     `clear_only` (prompt v4+) drops null from the `set` schema: `clear` is
     the only way to unset a field. Otherwise null in `set` unsets it.
+    `unoffered` (prompt v10+) adds the places with no trips to the destination
+    enum (ADR-0020).
     """
 
     def optional(type_: Any) -> Any:
         return type_ | SkipJsonSchema[None] if clear_only else type_ | None
 
-    destination_list = list[_literal(vocab.destinations(catalog))]
+    destination_names = vocab.destinations(catalog)
+    if unoffered:
+        destination_names = sorted([*destination_names, *vocab.unoffered_places()])
+    destination_list = list[_literal(destination_names)]
     continent_list = list[_literal(vocab.continents(catalog))]
     travel_type_list = list[_literal(vocab.travel_types(catalog))]
 
@@ -250,11 +257,14 @@ def run(ctx: TurnContext, patch: Any, clear_only: bool = False) -> ToolOutcome:
     return ToolOutcome(StateUpdated(state=ctx.state, results=result).model_dump_json())
 
 
-def build(catalog: Catalog, clear_only: bool = False) -> Tool:
-    """Build the tool; non-strict (ADR-0009). `clear_only`: see ADR-0014."""
+def build(catalog: Catalog, clear_only: bool = False, unoffered: bool = False) -> Tool:
+    """Build the tool; non-strict (ADR-0009).
+
+    `clear_only`: see ADR-0014; `unoffered`: see ADR-0020.
+    """
     return Tool(
         name="update_search_state",
-        args_model=_build_args_model(catalog, clear_only),
+        args_model=_build_args_model(catalog, clear_only, unoffered),
         handler=partial(run, clear_only=clear_only),
         strict=False,
         invalid_prefix=REJECTED,

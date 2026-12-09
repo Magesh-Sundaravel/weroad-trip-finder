@@ -2362,6 +2362,84 @@
           ]
         }
       ]
+    },
+    {
+      "id": "zero-unoffered-place",
+      "category": "zero-results",
+      "notes": "A place with no trips (Brazil, an Unoffered place, ADR-0020): the model sets it as a destination, never as text, so search finds nothing and the destination Alternative shows Latin America trips (the page needs a button, rule 2). Text stays unset: an exact state catches Brazil written as text.",
+      "page_state": {},
+      "turns": [
+        {
+          "message": "I'd like to go to Brazil",
+          "expected_state": {
+            "destinations": [
+              "Brazil"
+            ]
+          },
+          "expected_trip_ids": [],
+          "expected_labels": [
+            "Change destination"
+          ],
+          "expected_alternatives": [
+            {
+              "relaxed": "destination",
+              "kept": [],
+              "trip_ids": [
+                18,
+                13,
+                33
+              ]
+            }
+          ],
+          "rule_refs": [
+            "rule:2",
+            "ADR-0020",
+            "glossary:Unoffered place"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "zero-unoffered-place-with-dates",
+      "category": "zero-results",
+      "notes": "Brazil in December (a vague month, start): dropping the dates still finds nothing, so only the destination Alternative is offered, and it keeps December (Latin America trips departing then).",
+      "page_state": {},
+      "turns": [
+        {
+          "message": "Brazil in December",
+          "expected_state": {
+            "destinations": [
+              "Brazil"
+            ],
+            "date_from": "2026-12-01",
+            "date_to": "2026-12-31",
+            "date_mode": "start"
+          },
+          "expected_trip_ids": [],
+          "expected_labels": [
+            "Keep 2026-12-01 to 2026-12-31, change destination"
+          ],
+          "expected_alternatives": [
+            {
+              "relaxed": "destination",
+              "kept": [
+                "dates"
+              ],
+              "trip_ids": [
+                13,
+                33,
+                34
+              ]
+            }
+          ],
+          "rule_refs": [
+            "rule:2",
+            "ADR-0020",
+            "glossary:Unoffered place",
+            "D1"
+          ]
+        }
+      ]
     }
   ]
 }

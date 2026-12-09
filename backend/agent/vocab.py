@@ -1,4 +1,5 @@
 from catalog import Catalog
+from catalog.continents import NEARBY_BY_UNOFFERED_PLACE
 
 # Mood level → minimum mood score stored in the state (ADR-0007).
 MOOD_LEVELS = {"some": 40, "strong": 60}
@@ -7,6 +8,11 @@ MOOD_LEVELS = {"some": 40, "strong": 60}
 def destinations(catalog: Catalog) -> list[str]:
     """Return the catalog's destinations, sorted."""
     return sorted({t.destination for t in catalog.trips})
+
+
+def unoffered_places() -> list[str]:
+    """Return the places with no trips that a search may still name, sorted."""
+    return sorted(NEARBY_BY_UNOFFERED_PLACE)
 
 
 def continents(catalog: Catalog) -> list[str]:

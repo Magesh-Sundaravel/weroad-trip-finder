@@ -120,3 +120,10 @@ def test_text_synonyms_not_shared_between_instances():
     a, b = SearchState(), SearchState()
     a.text_synonyms.append("cook")
     assert b.text_synonyms == []
+
+
+def test_check_against_accepts_a_place_with_no_trips_but_not_a_made_up_one():
+    catalog = load_catalog(REPO_ROOT / "data")
+    SearchState(destinations=["Brazil", "Japan"]).check_against(catalog)
+    with pytest.raises(ValueError, match="Atlantis"):
+        SearchState(destinations=["Atlantis"]).check_against(catalog)
