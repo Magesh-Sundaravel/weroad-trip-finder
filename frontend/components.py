@@ -162,12 +162,23 @@ def departures_tab(trips: list[TripOut], sort: str | None) -> None:
                 )
 
 
+def trips_and_departures(trips: list[TripOut], total: int, sort: str | None) -> None:
+    """Render the Trips and Departures tabs for a list of trips."""
+    trips_view, departures_view = st.tabs(["Trips", "Departures"])
+    with trips_view:
+        trips_tab(trips, total)
+    with departures_view:
+        departures_tab(trips, sort)
+
+
 def pick_alternative(index: int) -> None:
     """Show the trips of one Alternative; no backend call."""
     st.session_state.alternative = index
 
 
-def alternatives_block(alternatives: list[AlternativeOut]) -> None:
+def alternatives_block(
+    alternatives: list[AlternativeOut], sort: str | None = None
+) -> None:
     """Render one button per Alternative and the trips of the picked one."""
     if not alternatives:
         return
@@ -182,18 +193,16 @@ def alternatives_block(alternatives: list[AlternativeOut]) -> None:
             args=(i,),
         )
     if picked is not None and picked < len(alternatives):
-        trip_grid(alternatives[picked].results)
+        shown = alternatives[picked].results
+        trips_and_departures(shown, len(shown), sort)
 
 
 def results(response: SearchOut) -> None:
     """Render trips, or the no-match prompt with its Alternatives."""
     if not response.results:
         st.markdown("**No exact match**")
-        alternatives_block(response.alternatives)
+        alternatives_block(response.alternatives, response.state.get("sort"))
         return
-    shown = response.results[:10]
-    trips, departures = st.tabs(["Trips", "Departures"])
-    with trips:
-        trips_tab(shown, response.total_trips)
-    with departures:
-        departures_tab(shown, response.state.get("sort"))
+    trips_and_departures(
+        response.results[:10], response.total_trips, response.state.get("sort")
+    )
