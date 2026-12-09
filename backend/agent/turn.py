@@ -37,6 +37,9 @@ MAX_LLM_CALLS = 5
 MAX_TOKENS = 4096
 # The turn's root span; the eval runner reads its latency back from Langfuse.
 CHAT_TURN_SPAN = "chat-turn"
+# One generation per model call; the Anthropic SDK instrumentation adds a twin
+# (`anthropic.messages.create`) that the eval runner must not count again.
+LLM_CALL_SPAN = "llm-call"
 _EPHEMERAL = {"type": "ephemeral"}
 DEGRADED_MESSAGE = "Here's what matches your current search; could you rephrase?"
 
@@ -207,7 +210,7 @@ async def run_turn(
     turn_span = start(langfuse, name=CHAT_TURN_SPAN, as_type="span")
     for _ in range(MAX_LLM_CALLS):
         call_started = time.perf_counter()
-        generation = start(turn_span, name="llm-call", as_type="generation")
+        generation = start(turn_span, name=LLM_CALL_SPAN, as_type="generation")
         try:
             msg = await client.messages.create(
                 model=agent.settings.llm_model,

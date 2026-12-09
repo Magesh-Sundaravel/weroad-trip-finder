@@ -5,6 +5,7 @@ from types import SimpleNamespace
 import pytest
 
 from agent import Agent, build_agent
+from agent.turn import LLM_CALL_SPAN
 from catalog import load_catalog
 from config import Settings
 from evals.cases import Case, load_cases
@@ -223,7 +224,7 @@ def test_read_back_sums_only_the_disjoint_usage_keys() -> None:
         total_cost=None,
     )
     generation = SimpleNamespace(
-        name="llm",
+        name=LLM_CALL_SPAN,
         type="GENERATION",
         level="DEFAULT",
         start_time=start,
@@ -248,3 +249,37 @@ def test_read_back_sums_only_the_disjoint_usage_keys() -> None:
 
     assert result is not None
     assert result[2] == 3_830
+
+
+def test_read_back_counts_each_model_call_once() -> None:
+    """Langfuse also records each call as `anthropic.messages.create`."""
+    start = datetime(2026, 12, 8, tzinfo=UTC)
+
+    def observation(name: str, type_: str, cost: float | None) -> SimpleNamespace:
+        return SimpleNamespace(
+            name=name,
+            type=type_,
+            level="DEFAULT",
+            start_time=start,
+            end_time=start + timedelta(seconds=2),
+            usage_details={"input": 10, "output": 20} if cost else None,
+            total_cost=cost,
+        )
+
+    class FakeLangfuse:
+        def iter_observation_pages(self, **_: object) -> list[SimpleNamespace]:
+            return [
+                SimpleNamespace(
+                    data=[
+                        observation("chat-turn", "SPAN", None),
+                        observation(LLM_CALL_SPAN, "GENERATION", 0.01),
+                        observation("anthropic.messages.create", "GENERATION", 0.01),
+                    ]
+                )
+            ]
+
+    result = _read_back(FakeLangfuse(), ["t"], 1, 1, start)  # type: ignore[arg-type]
+
+    assert result is not None
+    assert result[1] == pytest.approx(0.01)
+    assert result[2] == 30
