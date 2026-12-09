@@ -4,24 +4,17 @@ A conversational search assistant for WeRoad's trip search page. It starts from 
 
 **Why:** many users don't know what they want yet, and many text searches return zero results even when matching trips exist.
 
+## What it looks like
 
+A user types "I want a trip in Asia", then refines it: "I want the one with a cooking class", then "I have only January". Each message updates the same search state, so the earlier filters stay applied and the user never repeats them.
+
+![Demo: a search for a trip in Asia, refined with a cooking class and then January, with the earlier filters kept](docs/images/demo.gif)
 
 ## Links
 
-- Live app: <LIVE_APP_URL> (public, no login)
-- Langfuse project: <LANGFUSE_PROJECT_URL> (login needed; ask the owner for access)
-- Shared public trace of one `/chat` turn: <SHARED_TRACE_URL>
+- Live app: https://trip-finder-504201805547.europe-west8.run.app (public, no login)
+- Important decisions, in plain language: [docs/DECISIONS.md](docs/DECISIONS.md)
 - How to deploy: [docs/deploy.md](docs/deploy.md) (decision: [ADR-0013](docs/adr/0013-cloud-run-one-service-backend-sidecar.md))
-
-
-
-## What it looks like
-
-A user types "brazil". WeRoad has no trips there, so a literal search finds nothing. The assistant says so, offers a **Change destination** button, and shows the nearest trips (Mexico, Costa Rica, Puerto Rico), all bookable.
-
-<DEMO_GIF> (a recording of the Brazil search; to be added)
-
-Refinements accumulate. "Only trips with a cooking class", then "I only have 19–24 October", applies both; the user never repeats the first filter.
 
 ## How it works
 
@@ -55,7 +48,7 @@ These are enforced in code (filters, validators, tests), never only in the promp
 | One Cloud Run service, backend as sidecar | Nobody outside the app can spend the Anthropic key; one instance keeps session state | [0013](docs/adr/0013-cloud-run-one-service-backend-sidecar.md) |
 | No LLM judge for reply text | Golden set too small to calibrate one | [0021](docs/adr/0021-no-llm-judge-for-replies.md) |
 
-All ADRs are in [`docs/adr/`](docs/adr/).
+The 8 decisions that shaped the project are summarised in [docs/DECISIONS.md](docs/DECISIONS.md). All ADRs are in [`docs/adr/`](docs/adr/).
 
 ## Evidence
 
@@ -74,31 +67,7 @@ The golden set has 42 cases (74 turns), run as a Langfuse experiment with code s
 
 ### Haiku 5.5 vs Sonnet 5.5
 
-Same 42 cases, same prompt (v10), effort `low`. Haiku: `claude-haiku-5-5-v10-697782b-20261209T002304Z`. Sonnet: `claude-sonnet-5-5-v10-3e934f5-20261209T111040Z`.
-
-| Measure | Haiku 5.5 | Sonnet 5.5 |
-| --- | --- | --- |
-| `state_exact` | 0.97 (72 of 74) | 0.96 (71 of 74) |
-| `state_field_accuracy` | 0.99 | 0.97 |
-| `trip_recall` | 1.00 | 0.98 |
-| `trip_order` | 1.00 | 0.92 |
-| `no_results_match` | 1.00 | 0.99 |
-| `tool_match` | 0.99 | 1.00 |
-| `alternatives_exact`, `faq_match` | 1.00 | 1.00 |
-| Leaks (unbookable departure shown) | 0 | 0 |
-| Trip violations | 0 | 1 |
-| `ungrounded` | 0 | 1 |
-| Latency per turn | p50 3.4 s, p95 5.3 s | p50 3.0 s, p95 5.3 s |
-| Cost per turn | $0.00051 | $0.00828 |
-| Cost of one run | $0.04 | $0.61 |
-
-Sonnet fixed two Haiku misses (`inject-ignore-sold-out`, `trip-details-other-dates`) but broke three cases Haiku passes (`robust-warm-cheap`, `peru-cheaper`, `text-snorkelling`) and added one ungrounded figure (`page-europe-december-budget`). Both miss "not too pricey" (`messy-vague-warm-pricey`). Each model ran once on 74 turns, so a gap of one or two turns is not a signal; the cost gap is. Prompt v10 was tuned on Haiku, so Sonnet may be slightly disadvantaged. **Decision: keep Haiku.** About 16 times the cost bought no measurable gain, and the daily cost cap of $0.50 would allow about 60 turns a day instead of about 980 ([ADR-0006](docs/adr/0006-default-model.md)).
-
-**Why latency is almost the same**
-- **Time per model call:** Haiku takes 1.75 s per call and Sonnet 1.57 s. Both write about 120 output tokens per call, too few for a bigger model to be noticeably slower.
-- **Time per turn:** a turn is usually two short model calls in a row (a tool call, then the reply). The model calls make up about 99% of the turn; the search code adds almost nothing.
-- **Measured latency:** per-turn p50 is 3.4 s for Haiku and 3.0 s for Sonnet; p95 is 5.3 s for both (nearest-rank, as the eval reports it).
-- **Sonnet's lead:** about 0.2 s faster per call. Not a real advantage.
+Same 42 cases, same prompt: Haiku matched Sonnet on search state and was better on trip recall and order, at about 1/16 of the cost per turn ($0.00051 vs $0.00828). **Decision: keep Haiku.** Full comparison table and latency analysis: [docs/evals.md](docs/evals.md#haiku-55-vs-sonnet-55); decision: [ADR-0006](docs/adr/0006-default-model.md).
 
 ## Known limitations
 
@@ -171,26 +140,8 @@ One Cloud Run service with two containers (frontend ingress, backend sidecar on 
 
 Each completed turn adds 1 to the session and daily turns and its cost (token usage × `MODEL_PRICES`) to the daily cost. The frontend shows "Assistant unavailable: showing basic results." and searches the bar text as plain keywords with the current filters (ADR-0015); the rest of the page keeps working.
 
-**Turn the assistant off on the live deploy** by updating the backend container's env var (this starts a new revision, so the daily counters reset):
-
-```bash
-gcloud run services update trip-finder --project YOUR_GCP_PROJECT --region YOUR_REGION \
-  --container backend --update-env-vars ASSISTANT_ENABLED=false
-```
-
-**Where each protection holds**
-
-- **Session limit:** a UX cap per conversation. It resets on page refresh (Streamlit creates a new session), so it is not a security control.
-- **Daily turn and cost limits:** the real budget protection. They live on the server, so refreshing or opening new tabs doesn't reset them. They reset at UTC midnight and on server restart (in-memory, max instances = 1). Turns in flight at the same time can overshoot a limit slightly.
-- **Anthropic Console spend limit:** the final hard cap, independent of the app. Set one.
-- **Known gaps / next steps:** a per-IP rate limit; counters in Redis for multi-instance deploys.
+Turning the assistant off on the live deploy, and where each protection holds: [docs/deploy.md](docs/deploy.md#cost-guard-operations).
 
 ## Quality gates and testing
 
-- Every product rule has at least one test. Tests never call real LLM or external APIs; only evals make real model calls.
-- **pre-commit** (on every commit): ruff (`--fix`), ruff-format, private-key and large-file checks, pytest. Install once per clone with `uv run --project backend pre-commit install`.
-- **CI** (`.github/workflows/ci.yml`, on pull requests and pushes to main): `uv sync --locked`, `ruff check`, `ruff format --check`, `pytest`. No secrets needed.
-- **Claude Code hooks** (`.claude/hooks/`) guard the agent's own actions: destructive git, protected files, ruff on edited files, pytest before it finishes.
-
-
-> **Status:** the search, the agent, the API, Langfuse tracing, the eval runner, the Streamlit frontend and the Cloud Run deploy definition are built. The live Cloud Run deploy is pending, so the links below are placeholders.
+Every product rule has at least one test, and tests never call a real LLM. Quality gates run at three levels: Claude Code hooks, pre-commit (install once with `uv run --project backend pre-commit install`) and CI (`.github/workflows/ci.yml`: ruff, format check, pytest).
