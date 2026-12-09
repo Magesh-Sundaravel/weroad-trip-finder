@@ -8,6 +8,7 @@ An earlier design sent a new bar text through the LLM, but kept a second mode be
 - The bar is emptied after a reply; the stored search text shows as a "Searching:" caption.
 - Search with an empty bar calls `/search` with the Page fields (no LLM), so date and filter edits stay fast and free.
 - **Refine with AI** and **Back to normal search** are removed. The history expander is always open.
+- Bar text goes to the LLM; raw keyword search is the fallback only when the assistant is unavailable (cost guard: kill switch or a limit), with a notice.
 - The bar keeps its place in the top row, beside the date picker; no sidebar.
 
 ## Considered Options

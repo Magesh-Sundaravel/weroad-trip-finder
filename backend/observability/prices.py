@@ -15,6 +15,7 @@ from langfuse import Langfuse
 from langfuse.api import ModelUsageUnit, PricingTierInput
 from pydantic import BaseModel
 
+from agent.trace import LLMCallTrace
 from config import get_settings
 from observability.tracing import langfuse_keys_set
 
@@ -54,6 +55,29 @@ MODEL_PRICES: dict[str, ModelPrice] = {
         cache_read_input_tokens=0.10,
     ),
 }
+
+
+def turn_cost_usd(calls: list[LLMCallTrace]) -> float:
+    """Price a turn's LLM calls from their token usage, in USD.
+
+    A model missing from `MODEL_PRICES` is priced like the most expensive known
+    one, so the cost guard never under-counts.
+    """
+    dearest = max(MODEL_PRICES.values(), key=lambda p: p.output)
+    total = 0.0
+    for call in calls:
+        price = next(
+            (p for name, p in MODEL_PRICES.items() if call.model.startswith(name)),
+            dearest,
+        )
+        total += (
+            call.input_tokens * price.input
+            + call.output_tokens * price.output
+            + call.cache_write_tokens * price.cache_creation_input_tokens
+            + call.cache_read_tokens * price.cache_read_input_tokens
+        ) / 1e6
+    return total
+
 
 Action = Literal["managed", "exists", "created"]
 

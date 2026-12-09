@@ -101,6 +101,20 @@ class ChatOut(SearchOut):
     degraded: bool
 
 
+class Unavailable(BaseModel):
+    """`/chat` refused the turn (kill switch, session or daily limit).
+
+    Attributes:
+        message: Why, for the user.
+        reason: Which guard blocked it.
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    message: str
+    reason: str
+
+
 class ApiClient:
     """Calls the backend over HTTP.
 
@@ -135,17 +149,23 @@ class ApiClient:
             raise ApiError(f"Search failed: {exc}") from exc
 
     def chat(
-        self, state: dict[str, Any], history: list[dict[str, str]], message: str
-    ) -> ChatOut:
+        self,
+        state: dict[str, Any],
+        history: list[dict[str, str]],
+        message: str,
+        session_id: str | None = None,
+    ) -> ChatOut | Unavailable:
         """Send one chat message with the stored state and the visible history.
 
         Args:
             state: The stored SearchState, JSON-ready.
             history: Visible messages before this one, as role/text dicts.
             message: The new user message.
+            session_id: Id of this browser session, for the per-session cap.
 
         Returns:
-            The reply, the new state and the results.
+            The reply, the new state and the results; or `Unavailable` when the
+            backend's cost guard refused the turn (503 or 429).
 
         Raises:
             ApiError: The call failed, timed out or the backend returned an error.
@@ -153,9 +173,16 @@ class ApiClient:
         try:
             response = httpx.post(
                 f"{self._base_url}/chat",
-                json={"state": state, "history": history, "message": message},
+                json={
+                    "state": state,
+                    "history": history,
+                    "message": message,
+                    "session_id": session_id,
+                },
                 timeout=TIMEOUT_SECONDS,
             )
+            if response.status_code in (429, 503):
+                return Unavailable.model_validate(response.json())
             response.raise_for_status()
             return ChatOut.model_validate(response.json())
         except (httpx.HTTPError, ValueError) as exc:

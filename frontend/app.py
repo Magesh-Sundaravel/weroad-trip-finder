@@ -1,11 +1,12 @@
 """Streamlit search page: one column whose bar sends every message to the assistant."""
 
+import uuid
 from datetime import date
 from typing import Any
 
 import components
 import streamlit as st
-from api_client import ApiClient, ApiError, SearchOut
+from api_client import ApiClient, ApiError, SearchOut, Unavailable
 from config import get_settings
 
 # the continents the catalog uses (backend/catalog/continents.py); the API has no list endpoint
@@ -86,6 +87,9 @@ def show_state(state: dict[str, Any]) -> None:
 def chat(client: ApiClient, message: str) -> bool:
     """Send `message` to `/chat` with the stored state and the Page fields; on success replace the state, results and history.
 
+    When the assistant is unavailable (ADR-0015), the message is searched as raw
+    keywords instead and the history is left alone.
+
     Args:
         client: The backend client.
         message: The user message.
@@ -93,16 +97,23 @@ def chat(client: ApiClient, message: str) -> bool:
     Returns:
         True when the backend replied; on failure an error is shown, nothing changes.
     """
-    history = st.session_state.setdefault("history", [])
-    before = st.session_state.get("state", {})
+    ss = st.session_state
+    history = ss.setdefault("history", [])
+    before = ss.get("state", {})
+    session_id = ss.setdefault("session_id", str(uuid.uuid4()))
     with st.status("Understanding your search...") as status:
         try:
-            reply = client.chat({**before, **page_fields()}, history, message)
+            reply = client.chat(
+                {**before, **page_fields()}, history, message, session_id
+            )
         except ApiError as exc:
             status.update(label="Search failed", state="error")
             st.error(str(exc))
             return False
         status.update(label="Search complete", state="complete")
+    if isinstance(reply, Unavailable):
+        return basic_search(client, message)
+    ss.unavailable = False
     st.session_state.history = history + [
         {"role": "user", "text": message},
         {"role": "assistant", "text": reply.message},
@@ -114,6 +125,29 @@ def chat(client: ApiClient, message: str) -> bool:
     st.session_state.response = reply
     st.session_state.pop("alternative", None)
     show_state(reply.state)
+    return True
+
+
+def basic_search(client: ApiClient, message: str) -> bool:
+    """Search `message` as raw keywords over the Page state, with no assistant.
+
+    Returns:
+        True when the search ran; on failure an error is shown, nothing changes.
+    """
+    ss = st.session_state
+    stored = ss.get("state", {})
+    state = {**stored, **page_fields(), "text": message, "text_synonyms": []}
+    response = search(client, state)
+    if response is None:
+        return False
+    ss.unavailable = True
+    ss.message = ""
+    ss.state = response.state
+    ss.response = response
+    ss.pop("alternative", None)
+    ss.badges = []
+    ss.degraded = False
+    show_state(response.state)
     return True
 
 
@@ -180,6 +214,8 @@ def main() -> None:
         st.multiselect("Continents", CONTINENTS, key="continents")
     st.button("Search", key="search", type="primary", on_click=request_search)
 
+    if ss.get("unavailable"):
+        st.warning("Assistant unavailable: showing basic results.")
     response = ss.get("response")
     components.chat_history(
         ss.get("history", []), ss.get("badges", []), ss.get("degraded", False)

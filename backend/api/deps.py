@@ -7,6 +7,7 @@ from langfuse import Langfuse
 from agent import Agent, LLMClient
 from catalog import Catalog
 from config import get_settings
+from guard import CostGuard
 from search import SearchState
 
 
@@ -28,6 +29,11 @@ def get_agent(request: Request) -> Agent:
 def get_llm_client(request: Request) -> LLMClient:
     """Return the LLM client the app built at startup (tests override this)."""
     return request.app.state.llm_client
+
+
+def get_guard(request: Request) -> CostGuard:
+    """Return the cost guard the app built at startup (tests override this)."""
+    return request.app.state.guard
 
 
 def get_langfuse(request: Request) -> Langfuse | None:
