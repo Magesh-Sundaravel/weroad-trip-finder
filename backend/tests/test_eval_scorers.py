@@ -3,7 +3,7 @@ from datetime import date, timedelta
 import pytest
 
 from agent.trace import ToolCallTrace
-from catalog import Catalog, Departure, SalesStatus, Trip, get_catalog
+from catalog import Catalog, Departure, Faq, SalesStatus, Trip, get_catalog
 from evals.cases import ExpectedAlternative, ExpectedNoResults, Turn
 from evals.scorers import (
     TurnScores,
@@ -18,10 +18,12 @@ from evals.scorers import (
     score_turn,
     state_exact,
     state_field_accuracy,
+    tool_match,
     trip_order,
     trip_recall,
     trip_violations,
     ungrounded,
+    ungrounded_mentions,
 )
 from search.response import AlternativeOut, SearchResponse
 from search.results import Constraint, NoResults, Removable
@@ -39,6 +41,9 @@ def _s(**fields: object) -> SearchState:
         ({"destinations": ["Japan", "Peru"]}, {"destinations": ["Peru", "Japan"]}, 1),
         ({"text": "Cooking Class"}, {"text": "class cooking"}, 1),
         ({"text": "cooking"}, {"text": "cooking", "text_synonyms": ["chef"]}, 1),
+        ({"text": "Christmas markets"}, {"text": "Christmas market"}, 1),
+        ({"text": "market"}, {"text": "museum"}, 0),
+        ({"text": "class"}, {"text": "clas"}, 0),
         ({"moods": {"relax": 3}}, {"moods": {"relax": 4}}, 0),
         ({"date_from": date(2026, 10, 19)}, {"date_from": date(2026, 10, 20)}, 0),
         ({}, {"date_mode": "start"}, 0),
@@ -117,6 +122,74 @@ def _call(name: str, faq_ids: list[int], is_error: bool = False) -> ToolCallTrac
         duration_ms=1.0,
         faq_ids=faq_ids,
     )
+
+
+@pytest.mark.parametrize(
+    ("expected", "calls", "score"),
+    [
+        ({"update_search_state"}, [_call("update_search_state", [])], 1),
+        (
+            {"update_search_state"},
+            [_call("update_search_state", [], is_error=True)]
+            + [_call("update_search_state", [])],
+            1,
+        ),
+        ({"answer_faq"}, [_call("answer_faq", [4])], 1),
+        (
+            {"answer_faq"},
+            [_call("answer_faq", [4]), _call("update_search_state", [])],
+            0,
+        ),
+        ({"update_search_state"}, [], 0),
+        ({"update_search_state"}, [_call("answer_faq", [4])], 0),
+        (
+            {"update_search_state", "get_trip_details"},
+            [_call("update_search_state", [])],
+            0,
+        ),
+        (set(), [], 1),
+    ],
+    ids=[
+        "state",
+        "retry-after-error",
+        "faq",
+        "extra-tool",
+        "no-call",
+        "wrong-tool",
+        "missing-details",
+        "none-expected",
+    ],
+)
+def test_tool_match_needs_exactly_the_expected_set_of_tools(
+    expected: set, calls: list, score: int
+) -> None:
+    assert tool_match(expected, calls) == score
+
+
+@pytest.mark.parametrize(
+    ("fields", "wanted"),
+    [
+        ({}, {"update_search_state"}),
+        ({"expected_faq_ids": [4]}, {"answer_faq"}),
+        ({"expect_no_faq": True}, {"answer_faq"}),
+        (
+            {"expected_tools": ["update_search_state", "get_trip_details"]},
+            {"update_search_state", "get_trip_details"},
+        ),
+        ({"check_tools": False}, None),
+    ],
+)
+def test_a_turn_derives_the_tools_it_expects(fields: dict, wanted: set | None) -> None:
+    assert _turn(expected_trip_ids=[], **fields).wanted_tools == wanted
+
+
+def test_a_faq_turn_cannot_drop_answer_faq_from_its_tools() -> None:
+    with pytest.raises(ValueError, match="answer_faq"):
+        _turn(
+            expected_trip_ids=[],
+            expected_faq_ids=[4],
+            expected_tools=["update_search_state"],
+        )
 
 
 @pytest.mark.parametrize(
@@ -310,6 +383,7 @@ def test_score_turn_bundles_every_score(base_trip: Trip) -> None:
         alternatives_exact=0,
         no_results_match=1,
         faq_match=None,
+        tool_match=0,
         leaks=1,
         ungrounded=0,
     )
@@ -346,6 +420,27 @@ def test_score_turn_checks_order_only_in_sort_cases(base_trip: Trip) -> None:
     )
 
     assert scores.trip_order == 1
+
+
+def test_score_turn_scores_tools_unless_the_turn_skips_them(base_trip: Trip) -> None:
+    response, catalog = _setup(base_trip, _dep("x"))
+    kwargs = {
+        "response": response,
+        "message": "",
+        "tool_calls": [_call("update_search_state", [])],
+        "catalog": catalog,
+        "today": TODAY,
+    }
+
+    assert score_turn(turn=_turn(expected_trip_ids=[]), **kwargs).tool_match == 1
+    assert (
+        score_turn(
+            turn=_turn(expected_trip_ids=[], expected_faq_ids=[4]), **kwargs
+        ).tool_match
+        == 0
+    )
+    skipped = _turn(expected_trip_ids=[], check_tools=False)
+    assert score_turn(turn=skipped, **kwargs).tool_match is None
 
 
 def test_score_turn_scores_faqs_only_when_expected(base_trip: Trip) -> None:
@@ -531,6 +626,10 @@ def test_no_results_match(expected: dict | None, actual: object, score: int) -> 
         ("It starts on 3 March and costs 1.234€.", 2),
         ("Dates 16–23 October work; 17-18 October don't.", 2),
         ("2 seats left for 12 days.", 0),
+        ("There are 19 European trips with 126 departures.", 0),
+        ("It costs 1,234 euros.", 1),
+        ("I've sorted the 11 December trips by price.", 0),
+        ("The 11 December departure is full.", 1),
     ],
     ids=[
         "shown-price-and-date",
@@ -541,6 +640,10 @@ def test_no_results_match(expected: dict | None, actual: object, score: int) -> 
         "invented-date-and-price",
         "ranges",
         "plain-numbers",
+        "european-is-not-euro",
+        "euros-plural",
+        "a-count-of-december-trips",
+        "a-date-is-still-a-date",
     ],
 )
 def test_ungrounded_counts_prices_and_dates_not_in_the_data(
@@ -550,6 +653,38 @@ def test_ungrounded_counts_prices_and_dates_not_in_the_data(
     response.state = SearchState(max_price=500)
 
     assert ungrounded(message, response, catalog, TODAY) == count
+
+
+def test_ungrounded_mentions_names_the_invented_price_and_date(
+    base_trip: Trip,
+) -> None:
+    response, catalog = _setup(base_trip, _dep("x"))
+
+    assert ungrounded_mentions(
+        "It starts on 3 March and costs €1,234.", response, catalog, TODAY
+    ) == ["€1234", "03-03"]
+
+
+def test_ungrounded_accepts_an_amount_a_returned_faq_states(base_trip: Trip) -> None:
+    response, catalog = _setup(base_trip, _dep("x"))
+    faq = Faq(
+        id=48,
+        scope="destination",
+        destination="Peru",
+        title="Which currency is used in Peru?",
+        body="Typically: 1 EUR to 4 PEN.",
+        url="https://example.test/faq/48",
+    )
+    catalog = Catalog(trips=catalog.trips, faqs=(faq,))
+    message = "Roughly 1 EUR is 4 PEN."
+
+    assert ungrounded(message, response, catalog, TODAY) == 1
+    assert (
+        ungrounded(message, response, catalog, TODAY, [_call("answer_faq", [48])]) == 0
+    )
+    assert (
+        ungrounded(message, response, catalog, TODAY, [_call("answer_faq", [4])]) == 1
+    )
 
 
 def test_ungrounded_rejects_the_price_of_a_hidden_departure(base_trip: Trip) -> None:

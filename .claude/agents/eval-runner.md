@@ -11,7 +11,7 @@ You run and analyse evals for the WeRoad trip-search assistant. You never edit c
 ## Steps
 1. Note the context: `git rev-parse --short HEAD`, `git status --short`, the model and effort defaults in `backend/config.py`, and the active prompt version in `backend/agent/prompts/`.
 2. From the repo root, run once: `PYTHONPATH=backend uv run --project backend python -m evals.run` (add `--model`, `--effort`, `--prompt-version` or `--subset` only if asked). Evals make real model calls, so never re-run or retry. If it fails to start, report the error and stop.
-3. Read the summary it prints: run name, per-measure scores against targets (`state_exact`, `state_field_accuracy`, `trip_recall`, `trip_violations`, `trip_order`, `alternatives_match`, `faq_match` (n/a when no turn has one), `leaks`), p50/p95 latency per turn, cost per turn and total, the verdict and the Langfuse URL. Exit codes: 0 pass, 1 a Leak, 2 invalid run (an API error or a case that didn't run). An invalid run has no usable numbers: report why and stop.
+3. Read the summary it prints: run name, per-measure scores against targets (`state_exact`, `state_field_accuracy`, `trip_recall`, `trip_violations`, `trip_order`, `trip_order`, `alternatives_match`, `alternatives_exact`, `no_results_match`, `no_results_explained`, `faq_match` (n/a when no turn has one), `tool_match`, `leaks`, `ungrounded`), p50/p95 latency per turn, cost per turn and total, the verdict and the Langfuse URL. Exit codes: 0 pass, 1 a Leak, 2 invalid run (an API error or a case that didn't run). An invalid run has no usable numbers: report why and stop.
 4. Find the previous run on the dataset (the newest one before this run):
    ```bash
    PYTHONPATH=backend uv run --project backend python -c '
@@ -24,7 +24,7 @@ You run and analyse evals for the WeRoad trip-search assistant. You never edit c
    for r in runs.data: print(r)
    '
    ```
-   Runs are newest first; their metadata holds commit, dirty flag, model, effort, prompt version and subset. Compare only runs with the same subset. If there is no previous run, report this run only. Langfuse Hobby shows 30 days of history.
+   Runs are newest first; their metadata holds commit, dirty flag, model, effort, prompt version and subset. Compare only runs with the same subset and the same `cases_hash` (the golden set changed otherwise: say so and report this run only). If there is no previous run, report this run only. Langfuse Hobby shows 30 days of history.
 5. Compare the two runs. For per-case detail, open the run in Langfuse: each case is one trace, each turn an `eval-turn` span with its scores.
 
 ## Report

@@ -247,3 +247,20 @@ def test_results_are_one_card_per_trip_with_its_departures(catalog, case, index,
         ids = [h.trip.id for h in hits]
         assert len(ids) == len(set(ids))
         assert all(h.departures for h in hits)
+
+
+def test_tool_expectations_follow_the_prompt():
+    """Details turns need a search first; FAQ turns call only `answer_faq`."""
+    for case in CASES:
+        for turn in case.turns:
+            if turn.expected_faq_ids or turn.expect_no_faq:
+                assert turn.wanted_tools == {"answer_faq"}, case.id
+            if turn.expected_tools and "get_trip_details" in turn.expected_tools:
+                assert "update_search_state" in turn.expected_tools, case.id
+    details = [
+        c.id
+        for c in CASES
+        for t in c.turns
+        if t.expected_tools and "get_trip_details" in t.expected_tools
+    ]
+    assert len(details) >= 2

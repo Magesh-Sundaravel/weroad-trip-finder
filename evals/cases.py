@@ -19,6 +19,7 @@ Category = Literal[
     "robustness",
 ]
 Tag = Literal["smoke", "judgement"]
+ToolName = Literal["update_search_state", "answer_faq", "get_trip_details"]
 
 
 class ExpectedAlternative(BaseModel):
@@ -76,6 +77,14 @@ class Turn(BaseModel):
         expected_no_results: The "nothing found" result, or None.
         expected_faq_ids: FAQs `answer_faq` must return during the turn.
         expect_no_faq: `answer_faq` must be called and return no coverage.
+        expected_tools: The tools the model must call during the turn, as a
+            set (order and repeats don't matter). None derives it: `answer_faq`
+            for a turn with `expected_faq_ids` or `expect_no_faq`, else
+            `update_search_state`. Set it where the prompt asks for more, e.g.
+            a trip-details turn also needs a search first: the history has no
+            trip ids.
+        check_tools: False leaves `tool_match` unscored, for a turn where the
+            prompt doesn't say which tool to call (e.g. off-topic).
         scored_fields: State fields the turn scores; None scores them all.
             Set only for `judgement` turns, where the rest is the model's call;
             such a turn may name no trips to include, and its Alternatives and
@@ -97,6 +106,8 @@ class Turn(BaseModel):
     expected_no_results: ExpectedNoResults | None = None
     expected_faq_ids: list[int] = []
     expect_no_faq: bool = False
+    expected_tools: list[ToolName] | None = None
+    check_tools: bool = True
     scored_fields: list[str] | None = None
     rule_refs: list[str] = []
 
@@ -117,10 +128,29 @@ class Turn(BaseModel):
             raise ValueError("a sort case checks order: give expected_trip_ids")
         if self.expected_faq_ids and self.expect_no_faq:
             raise ValueError("give expected_faq_ids or expect_no_faq, not both")
+        if self.expected_tools is not None and not self.check_tools:
+            raise ValueError("expected_tools and check_tools=False contradict")
+        if (
+            self.expected_tools is not None
+            and (self.expected_faq_ids or self.expect_no_faq)
+            and "answer_faq" not in self.expected_tools
+        ):
+            raise ValueError("a FAQ turn must expect answer_faq")
         unknown = set(self.scored_fields or []) - set(SearchState.model_fields)
         if unknown:
             raise ValueError(f"unknown scored_fields: {sorted(unknown)}")
         return self
+
+    @property
+    def wanted_tools(self) -> set[str] | None:
+        """The tools the turn must call; None when `tool_match` is unscored."""
+        if not self.check_tools:
+            return None
+        if self.expected_tools is not None:
+            return set(self.expected_tools)
+        if self.expected_faq_ids or self.expect_no_faq:
+            return {"answer_faq"}
+        return {"update_search_state"}
 
     @property
     def wanted_trip_ids(self) -> list[int]:
