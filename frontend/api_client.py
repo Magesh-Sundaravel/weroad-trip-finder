@@ -74,6 +74,7 @@ class SearchOut(BaseModel):
         state: The searched SearchState, as a plain dict.
         results: Returned trips (up to 10).
         total_trips: Matching trips before the cut.
+        total_departures: Matching bookable departures before the cut.
         alternatives: Labelled options when strict search found nothing.
         no_results: The removable filters when nothing at all was found.
         suggestions: Clickable follow-ups.
@@ -84,6 +85,7 @@ class SearchOut(BaseModel):
     state: dict[str, Any]
     results: list[TripOut]
     total_trips: int
+    total_departures: int
     alternatives: list[AlternativeOut] = []
     no_results: NoResultsOut | None = None
     suggestions: list[str] = []
