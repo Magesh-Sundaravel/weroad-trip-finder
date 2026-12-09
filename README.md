@@ -49,6 +49,7 @@ These are enforced in code (filters, validators, tests), never only in the promp
 | --- | --- | --- |
 | Keyword search, not embeddings | 50 trips; deterministic and testable | [0003](docs/adr/0003-keyword-over-embeddings.md) |
 | Stateless `/chat`; the LLM only proposes patches | No server-side sessions; code re-validates every patch and builds the response | [0008](docs/adr/0008-agent-loop-shape.md) |
+| Claude Haiku 5.5, not Sonnet 5.5 | Sonnet costs 16 times more per turn and scored no better on the golden set | [0006](docs/adr/0006-default-model.md) |
 | Prompt caching | About 6,800 tokens repeat on every call | [0010](docs/adr/0010-prompt-caching.md) |
 | Langfuse Cloud is the only trace sink | One place to browse traces and eval runs | [0012](docs/adr/0012-langfuse-only-trace-sink.md) |
 | One Cloud Run service, backend as sidecar | Nobody outside the app can spend the Anthropic key; one instance keeps session state | [0013](docs/adr/0013-cloud-run-one-service-backend-sidecar.md) |
@@ -69,14 +70,41 @@ The golden set has 42 cases (74 turns), run as a Langfuse experiment with code s
 | Leaks (unbookable departure shown) | 0 |
 | Trip violations | 0 |
 | Latency per turn | p50 3.4 s, p95 5.3 s |
-| Cost per turn | $0.00102 (target $0.001, missed) |
+| Cost per turn | $0.00051 (target $0.001, met) |
+
+### Haiku 5.5 vs Sonnet 5.5
+
+Same 42 cases, same prompt (v10), effort `low`. Haiku: `claude-haiku-5-5-v10-697782b-20261209T002304Z`. Sonnet: `claude-sonnet-5-5-v10-3e934f5-20261209T111040Z`.
+
+| Measure | Haiku 5.5 | Sonnet 5.5 |
+| --- | --- | --- |
+| `state_exact` | 0.97 (72 of 74) | 0.96 (71 of 74) |
+| `state_field_accuracy` | 0.99 | 0.97 |
+| `trip_recall` | 1.00 | 0.98 |
+| `trip_order` | 1.00 | 0.92 |
+| `no_results_match` | 1.00 | 0.99 |
+| `tool_match` | 0.99 | 1.00 |
+| `alternatives_exact`, `faq_match` | 1.00 | 1.00 |
+| Leaks (unbookable departure shown) | 0 | 0 |
+| Trip violations | 0 | 1 |
+| `ungrounded` | 0 | 1 |
+| Latency per turn | p50 3.4 s, p95 5.3 s | p50 3.0 s, p95 5.3 s |
+| Cost per turn | $0.00051 | $0.00828 |
+| Cost of one run | $0.04 | $0.61 |
+
+Sonnet fixed two Haiku misses (`inject-ignore-sold-out`, `trip-details-other-dates`) but broke three cases Haiku passes (`robust-warm-cheap`, `peru-cheaper`, `text-snorkelling`) and added one ungrounded figure (`page-europe-december-budget`). Both miss "not too pricey" (`messy-vague-warm-pricey`). Each model ran once on 74 turns, so a gap of one or two turns is not a signal; the cost gap is. Prompt v10 was tuned on Haiku, so Sonnet may be slightly disadvantaged. **Decision: keep Haiku.** About 16 times the cost bought no measurable gain, and the daily cost cap of $0.50 would allow about 60 turns a day instead of about 980 ([ADR-0006](docs/adr/0006-default-model.md)).
+
+**Why latency is almost the same**
+- **Time per model call:** Haiku takes 1.75 s per call and Sonnet 1.57 s. Both write about 120 output tokens per call, too few for a bigger model to be noticeably slower.
+- **Time per turn:** a turn is usually two short model calls in a row (a tool call, then the reply). The model calls make up about 99% of the turn; the search code adds almost nothing.
+- **Measured latency:** per-turn p50 is 3.4 s for Haiku and 3.0 s for Sonnet; p95 is 5.3 s for both (nearest-rank, as the eval reports it).
+- **Sonnet's lead:** about 0.2 s faster per call. Not a real advantage.
 
 ## Known limitations
 
 - Reply text is checked by code only (`ungrounded`, `no_results_explained`); nothing scores clarity, language, or whether the reply keeps the system prompt private (ADR-0021). Search and filtering don't depend on the reply, so a weak reply can't show an unbookable or invented trip.
 - Prompt weaknesses kept on purpose and visible in the evals: "not too pricey" can map to €1,000 instead of €500 (ADR-0019), and the model sometimes answers "other dates" from the three departures in its summary without calling `get_trip_details` (ADR-0020).
 - Only 15 hand-listed places with no trips (Brazil, Chile, Germany, ...) get a relaxation button; any other unknown place falls back to free text with no button (ADR-0020).
-- Cost per turn is slightly over the $0.001 target.
 
 ## Repository layout
 
