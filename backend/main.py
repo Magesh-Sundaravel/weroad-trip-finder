@@ -9,6 +9,7 @@ from agent import build_agent, build_client
 from api import router
 from catalog import load_catalog
 from config import get_settings
+from guard import CostGuard
 from observability.tracing import build_langfuse
 
 logger = logging.getLogger(__name__)
@@ -16,11 +17,12 @@ logger = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-    """Build the catalog, prompt, tools and clients once; flush Langfuse on exit."""
+    """Build the catalog, agent, clients and guard once; flush Langfuse on exit."""
     settings = get_settings()
     app.state.catalog = load_catalog(settings.data_dir)
     app.state.agent = build_agent(app.state.catalog, settings)
     app.state.llm_client = build_client(settings)
+    app.state.guard = CostGuard(settings)
     app.state.langfuse = build_langfuse(settings)
     yield
     if app.state.langfuse is not None:

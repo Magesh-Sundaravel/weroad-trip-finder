@@ -10,7 +10,7 @@ from typing import Any, Literal
 import anthropic
 from anthropic.types import Message
 from langfuse import Langfuse
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from agent.client import LLMClient
 from agent.context import TurnContext
@@ -64,6 +64,8 @@ class ChatRequest(BaseModel):
         state: The current SearchState (the Page state on the first message).
         history: Visible chat messages before this one, oldest first.
         message: The new user message.
+        session_id: Id the frontend makes once per browser session, for the
+            per-session turn cap; without it only that cap is skipped.
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -71,6 +73,7 @@ class ChatRequest(BaseModel):
     state: SearchState
     history: list[HistoryEntry] = []
     message: str
+    session_id: str | None = Field(default=None, max_length=64)
 
 
 class ChatResponse(SearchResponse):

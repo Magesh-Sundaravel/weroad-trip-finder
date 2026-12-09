@@ -13,6 +13,7 @@ from api_client import (
     RatingOut,
     SearchOut,
     TripOut,
+    Unavailable,
 )
 from config import REPO_ROOT
 
@@ -79,13 +80,25 @@ class StubClient:
         self.reply_state: dict[str, Any] = {}
         self.reply_message = "Sure."
         self.degraded = False
+        self.unavailable = False
+        self.session_ids: list[str | None] = []
 
     def chat(
-        self, state: dict[str, Any], history: list[dict[str, str]], message: str
-    ) -> ChatOut:
+        self,
+        state: dict[str, Any],
+        history: list[dict[str, str]],
+        message: str,
+        session_id: str | None = None,
+    ) -> ChatOut | Unavailable:
         if self.fail:
             raise ApiError("backend down")
         self.chat_calls.append((state, history, message))
+        self.session_ids.append(session_id)
+        if self.unavailable:
+            return Unavailable(
+                message="The assistant is switched off for now.",
+                reason="assistant_disabled",
+            )
         return ChatOut(
             state=self.reply_state,
             results=self.results,
@@ -818,3 +831,39 @@ def test_the_bar_hint_changes_with_each_follow_up(
 
     assert hints[0].startswith("Where to?")
     assert len(set(hints)) == 3
+
+
+def test_chat_sends_one_session_id_for_the_whole_session(
+    app: AppTest, stub: StubClient
+) -> None:
+    send(app, "cooking class")
+    send(app, "under 900")
+
+    assert stub.session_ids[0]
+    assert len(set(stub.session_ids)) == 1
+
+
+def test_unavailable_assistant_falls_back_to_a_raw_keyword_search(
+    app: AppTest, stub: StubClient
+) -> None:
+    send(app, "cooking class")
+    stub.unavailable = True
+    stub.calls.clear()
+    app.number_input(key="max_price").set_value(900)
+
+    send(app, "sailing")
+
+    assert not app.exception
+    assert len(stub.calls) == 1
+    assert stub.calls[0]["text"] == "sailing"
+    assert stub.calls[0]["text_synonyms"] == []
+    assert stub.calls[0]["max_price"] == 900
+    assert "Assistant unavailable: showing basic results." in [
+        w.value for w in app.warning
+    ]
+    assert [m["text"] for m in app.session_state["history"]] == [
+        "cooking class",
+        "Sure.",
+    ]
+    assert app.text_input(key="message").value == ""
+    assert "Japan Classic" in shown(app)

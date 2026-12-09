@@ -28,6 +28,14 @@ _Avoid_: test set, eval data, fixtures
 A **Departure** shown to the user, in results or an **Alternative**, that isn't bookable. It breaks product rule 1; the count must always be 0.
 _Avoid_: sold-out bug, bad result
 
+**Session**:
+One browser session of the search page, identified by the `session_id` the frontend makes for it. A page refresh starts a new one. It is not a **Departure**.
+_Avoid_: conversation, visit
+
+**Turn**:
+One user message plus the assistant's reply. It is what the cost guard counts and prices.
+_Avoid_: request, exchange
+
 **Relaxation**:
 Dropping one constraint of the **SearchState** and ranking the remaining trips by their distance to it, so a zero-results search can still produce an **Alternative**. One constraint at a time, never chained.
 _Avoid_: widening, loosening, fallback

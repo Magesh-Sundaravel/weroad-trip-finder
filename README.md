@@ -130,6 +130,33 @@ PYTHONPATH=backend uv run --project backend python -m evals.run [--model M] [--e
 
 One Cloud Run service with two containers (frontend ingress, backend sidecar on localhost) and exactly one instance. Placeholders and commands are in [docs/deploy.md](docs/deploy.md). No key is in the repo, the images or the service definition; the two secrets come from Secret Manager.
 
+## Cost guard
+
+`/chat` checks these, in order, before any LLM call, and answers `{message, assistant_available: false, reason}`:
+
+| Variable | Default | When it blocks |
+| --- | --- | --- |
+| `ASSISTANT_ENABLED` | `true` | `false` → 503 (`assistant_disabled`) |
+| `MAX_TURNS_PER_SESSION` | `20` | session turns reached → 429 (`session_limit`) |
+| `DAILY_TURN_LIMIT` | `300` | turns today reached → 429 (`daily_turn_limit`) |
+| `DAILY_COST_LIMIT_USD` | `0.50` | spend today reached → 429 (`daily_cost_limit`) |
+
+Each completed turn adds 1 to the session and daily turns and its cost (token usage × `MODEL_PRICES`) to the daily cost. The frontend shows "Assistant unavailable: showing basic results." and searches the bar text as plain keywords with the current filters (ADR-0015); the rest of the page keeps working.
+
+**Turn the assistant off on the live deploy** by updating the backend container's env var (this starts a new revision, so the daily counters reset):
+
+```bash
+gcloud run services update trip-finder --project YOUR_GCP_PROJECT --region YOUR_REGION \
+  --container backend --update-env-vars ASSISTANT_ENABLED=false
+```
+
+**Where each protection holds**
+
+- **Session limit:** a UX cap per conversation. It resets on page refresh (Streamlit creates a new session), so it is not a security control.
+- **Daily turn and cost limits:** the real budget protection. They live on the server, so refreshing or opening new tabs doesn't reset them. They reset at UTC midnight and on server restart (in-memory, max instances = 1). Turns in flight at the same time can overshoot a limit slightly.
+- **Anthropic Console spend limit:** the final hard cap, independent of the app. Set one.
+- **Known gaps / next steps:** a per-IP rate limit; counters in Redis for multi-instance deploys.
+
 ## Quality gates and testing
 
 - Every product rule has at least one test. Tests never call real LLM or external APIs; only evals make real model calls.

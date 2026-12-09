@@ -24,6 +24,10 @@ class Settings(BaseSettings):
         langfuse_secret_key: Langfuse project secret key; never printed.
         langfuse_base_url: Langfuse server (EU cloud by default).
         api_url: Backend address the frontend calls.
+        assistant_enabled: Kill switch; False makes `/chat` answer 503.
+        max_turns_per_session: Turns one session may take before `/chat` answers 429.
+        daily_turn_limit: Turns all sessions may take per UTC day.
+        daily_cost_limit_usd: LLM spend all sessions may reach per UTC day.
         update_snapshots: Tests rewrite the tool schema snapshots instead of
             comparing with them.
     """
@@ -41,6 +45,10 @@ class Settings(BaseSettings):
     langfuse_secret_key: SecretStr | None = None
     langfuse_base_url: str = "https://cloud.langfuse.com"
     api_url: str = "http://localhost:8000"
+    assistant_enabled: bool = True
+    max_turns_per_session: int = 20
+    daily_turn_limit: int = 300
+    daily_cost_limit_usd: float = 0.50
     update_snapshots: bool = False
 
 
