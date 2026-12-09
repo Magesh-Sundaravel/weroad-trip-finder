@@ -85,3 +85,21 @@ Then add these as **repository variables** (GitHub: Settings → Secrets and var
 | `LANGFUSE_PUBLIC_KEY` | `pk-lf-...` |
 | `WIF_PROVIDER` | the path printed by the last command |
 | `DEPLOYER_SERVICE_ACCOUNT` | `trip-finder-deployer@YOUR_GCP_PROJECT.iam.gserviceaccount.com` |
+
+## Cost guard operations
+
+The limits themselves are listed in the README ("Cost guard").
+
+**Turn the assistant off on the live deploy** by updating the backend container's env var (this starts a new revision, so the daily counters reset):
+
+```bash
+gcloud run services update trip-finder --project YOUR_GCP_PROJECT --region YOUR_REGION \
+  --container backend --update-env-vars ASSISTANT_ENABLED=false
+```
+
+**Where each protection holds**
+
+- **Session limit:** a UX cap per conversation. It resets on page refresh (Streamlit creates a new session), so it is not a security control.
+- **Daily turn and cost limits:** the real budget protection. They live on the server, so refreshing or opening new tabs doesn't reset them. They reset at UTC midnight and on server restart (in-memory, max instances = 1). Turns in flight at the same time can overshoot a limit slightly.
+- **Anthropic Console spend limit:** the final hard cap, independent of the app. Set one.
+- **Known gaps / next steps:** a per-IP rate limit; counters in Redis for multi-instance deploys.
