@@ -77,7 +77,7 @@ def departure_line(departure: DepartureOut) -> str:
     """Return one departure as a line: dates, price, seats."""
     seats = seats_label(departure)
     return (
-        f"{departure.start_date.isoformat()} to {departure.end_date.isoformat()}"
+        f"{short_date(departure.start_date)} to {short_date(departure.end_date)}"
         f" - €{departure.price_eur} - {seats}"
     )
 
@@ -145,13 +145,21 @@ def departures_tab(trips: list[TripOut], sort: str | None) -> None:
             st.markdown(f"### {d.start_date:%B %Y}")
         with st.container(border=True):
             days = (d.end_date - d.start_date).days + 1
-            st.markdown(
-                f"**{d.start_date.day} {d.start_date:%b}".upper() + f"** - {trip.title}"
-            )
-            st.markdown(
-                f"{d.start_date.isoformat()} → {d.end_date.isoformat()} ({days} days)"
-            )
-            st.markdown(f"{seats_label(d)} - €{d.price_eur}")
+            info, action = st.columns([4, 1], vertical_alignment="center")
+            with info:
+                st.markdown(
+                    f":red[**{d.start_date.day} {d.start_date:%b}**]  ·  **{trip.title}**"
+                )
+                st.markdown(
+                    f"📅 {short_date(d.start_date)} → {short_date(d.end_date)} "
+                    f":gray[({days} days)]"
+                )
+                seats_color = "orange" if d.sales_status == "ALMOST_FULL" else "green"
+                st.markdown(f":{seats_color}[{seats_label(d)}] · **€{d.price_eur}**")
+            with action:
+                st.link_button(
+                    "See trip", trip.url, type="primary", use_container_width=True
+                )
 
 
 def pick_alternative(index: int) -> None:

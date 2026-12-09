@@ -440,7 +440,8 @@ def test_trips_are_three_per_row(app: AppTest, stub: StubClient) -> None:
     app.text_input(key="message").set_value("x").run()
 
     assert (
-        sorted(len(c.children) for c in app.columns if len(c.children) == 1) == [1] * 6
+        sorted(len(c.children) for c in app.tabs[0].columns if len(c.children) == 1)
+        == [1] * 4
     )
     assert "Trip 3" in " ".join(m.value for m in app.tabs[0].markdown)
 
@@ -473,8 +474,8 @@ def test_departures_tab_lists_departures_by_start_date_under_month_headings(
         )
     ]
     assert order == sorted(order)
-    assert "25 DEC" in text
-    assert "2026-12-25 → 2026-12-30 (6 days)" in text
+    assert "25 Dec" in text
+    assert "25 Dec 2026 → 30 Dec 2026" in text
     assert "€1650" in text
     assert text.count("only 3 seats left") == 1
     assert "only 8 seats left" not in text
@@ -495,7 +496,7 @@ def test_departures_tab_follows_a_price_sort_with_no_month_headings(
     order = [text.index(x) for x in ("Cheap Trip", "Mid Trip", "Dear Trip")]
     assert order == sorted(order)
     assert "###" not in text
-    assert "2026-12-25 → 2026-12-30 (6 days)" in text
+    assert "25 Dec 2026 → 30 Dec 2026" in text
 
 
 def test_departures_tab_keeps_date_order_for_other_sorts(
