@@ -63,7 +63,8 @@ jobs:
             -e "s|YOUR_LANGFUSE_PUBLIC_KEY|${{ vars.LANGFUSE_PUBLIC_KEY }}|g" \
             deploy/service.yaml
           # Fail now, not at Cloud Run, if a repository variable was missing.
-          if grep -n YOUR_ deploy/service.yaml; then
+          # Comment lines (the file header names YOUR_*) are not placeholders.
+          if grep -vE '^[[:space:]]*#' deploy/service.yaml | grep -n YOUR_; then
             echo "::error::unfilled placeholder: set the repository variable"
             exit 1
           fi
