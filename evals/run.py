@@ -28,7 +28,7 @@ from agent import (
     build_client,
     run_turn,
 )
-from agent.turn import CHAT_TURN_SPAN, DegradedReason
+from agent.turn import CHAT_TURN_SPAN, LLM_CALL_SPAN, DegradedReason
 from catalog import load_catalog
 from config import REPO_ROOT, Settings
 from langfuse import Evaluation, Langfuse
@@ -383,7 +383,9 @@ def _read_back(
         ]
         spans = [o for o in observations if o.name == CHAT_TURN_SPAN and o.end_time]
         gens = [
-            o for o in observations if o.type == "GENERATION" and o.level != "ERROR"
+            o
+            for o in observations
+            if o.type == "GENERATION" and o.name == LLM_CALL_SPAN and o.level != "ERROR"
         ]
         if len(spans) >= turns and len(gens) >= generations:
             latencies = [(o.end_time - o.start_time).total_seconds() for o in spans]
