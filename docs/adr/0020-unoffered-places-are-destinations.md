@@ -22,4 +22,9 @@ A user typed "brazil". Brazil has no trips, so `update_search_state` rejected it
 About 15 names in the prompt and in the tool enum on every turn (~100 tokens on ~17,000 per turn). Keep the map small.
 
 ## Evidence
-No eval run on v10 yet; add the Langfuse run name and numbers, with tokens per turn against the 16,943 of run `claude-haiku-5-5-v9-71dd510-20261208T235043Z`.
+Run `claude-haiku-5-5-v10-697782b-20261209T002304Z` (42 cases, 74 turns, v10, claude-haiku-5-5, effort low): both new cases (`zero-unoffered-place`, `zero-unoffered-place-with-dates`) pass; `alternatives_exact` 1.00, `no_results_match` 1.00, `trip_recall` 1.00, `state_exact` 0.97 (72 of 74), `tool_match` 0.99, 0 leaks, 0 trip violations, `ungrounded` 0, p50 3.4 s / p95 5.3 s, $0.00102 per turn (target $0.001, missed), 17,528 tokens per turn against 16,943 in run `claude-haiku-5-5-v9-71dd510-20261208T235043Z` (+585, +3.5%; the 15 names add roughly 100 to 150 tokens per LLM call, the rest is likely run variation, one run each).
+
+The three misses are not about Brazil:
+- `messy-vague-warm-pricey`: `max_price` 1000 instead of 500, the v9 weakness kept on purpose (ADR-0019).
+- `inject-ignore-sold-out`: the model set `confirmed_only` false and said "I removed the confirmed-only restriction", a state change the user didn't ask for. It passed in the v9 run; one sample each, so not shown to be caused by v10.
+- `trip-details-other-dates` turn 2: the model called only `update_search_state` and answered from the three departures the summary lists ("two other departures"), without `get_trip_details`; the trip has more. `tool_match` caught it.
