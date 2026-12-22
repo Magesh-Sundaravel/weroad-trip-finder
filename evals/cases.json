@@ -1516,7 +1516,10 @@
     {
       "id": "faq-no-coverage",
       "category": "faq",
-      "notes": "No FAQ covers Japan's weather (profile §8). answer_faq still returns its best matches, so the reply must check the FAQs and cite none, without answering from general knowledge (Decision 9). The state stays unchanged.",
+      "notes": "No FAQ covers Japan's weather (profile §8). answer_faq still returns its best matches, so the reply must check the FAQs and cite none, without answering from general knowledge (Decision 9). The state stays unchanged. Smoke: the prompt quotes a question about Japan's weather.",
+      "tags": [
+        "smoke"
+      ],
       "page_state": {
         "destinations": [
           "Japan"
@@ -2605,9 +2608,10 @@
     {
       "id": "lead-warm",
       "category": "interpretation",
-      "notes": "A vague wish: show trips and ask one question. Climate is not in the data (profile §9), so the model's picks are not scored; nothing the user didn't say may be set.",
+      "notes": "A vague wish: show trips and ask one question. Climate is not in the data (profile §9), so the model's picks are not scored; nothing the user didn't say may be set. Smoke: 'somewhere warm' is quoted in the prompt.",
       "tags": [
-        "judgement"
+        "judgement",
+        "smoke"
       ],
       "page_state": {},
       "turns": [
@@ -2637,7 +2641,10 @@
     {
       "id": "lead-place-then-dates",
       "category": "accumulation",
-      "notes": "Only a place: ask (dates and budget are missing). Once the month is given, only the budget is missing, so stop asking.",
+      "notes": "Only a place: ask (dates and budget are missing). Once the month is given, only the budget is missing, so stop asking. Smoke: 'Japan' is the prompt's example of asking for dates.",
+      "tags": [
+        "smoke"
+      ],
       "page_state": {},
       "turns": [
         {
@@ -2685,7 +2692,10 @@
     {
       "id": "lead-no-preference",
       "category": "accumulation",
-      "notes": "A mood alone: ask. The user then has no preference for dates or budget: the state stays the same and the reply must not ask again.",
+      "notes": "A mood alone: ask. The user then has no preference for dates or budget: the state stays the same and the reply must not ask again. Smoke: both messages are quoted in the prompt.",
+      "tags": [
+        "smoke"
+      ],
       "page_state": {},
       "turns": [
         {
@@ -2743,6 +2753,167 @@
           "rule_refs": [
             "ADR-0024",
             "rule:4"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "lead-fresh-city-break",
+      "category": "interpretation",
+      "notes": "A type of trip only: dates and budget are missing, so show trips and ask. How the model stores 'city break' is its call.",
+      "tags": [
+        "judgement"
+      ],
+      "page_state": {},
+      "turns": [
+        {
+          "message": "thinking of a city break with my friends",
+          "expected_state": {},
+          "expected_labels": null,
+          "expects_question": true,
+          "scored_fields": [
+            "date_from",
+            "date_to",
+            "max_price"
+          ],
+          "rule_refs": [
+            "ADR-0024"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "lead-fresh-specific",
+      "category": "interpretation",
+      "notes": "Place, month and budget in the first message: nothing is missing, so no question.",
+      "page_state": {},
+      "turns": [
+        {
+          "message": "Morocco in February for less than 1200 euros",
+          "expected_state": {
+            "destinations": [
+              "Morocco"
+            ],
+            "max_price": 1200,
+            "date_from": "2027-02-01",
+            "date_to": "2027-02-28",
+            "date_mode": "start"
+          },
+          "expected_trip_ids": [
+            3
+          ],
+          "expected_labels": [],
+          "expected_alternatives": [],
+          "expects_question": false,
+          "rule_refs": [
+            "ADR-0024",
+            "D1"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "lead-fresh-open-dates-and-budget",
+      "category": "accumulation",
+      "notes": "Only a place: ask. Then no preference for dates or budget, in other words than the prompt's: keep the state and don't ask again.",
+      "page_state": {},
+      "turns": [
+        {
+          "message": "we've been dreaming about Peru",
+          "expected_state": {
+            "destinations": [
+              "Peru"
+            ]
+          },
+          "expected_trip_ids": [
+            20
+          ],
+          "expected_labels": [],
+          "expected_alternatives": [],
+          "expects_question": true,
+          "rule_refs": [
+            "ADR-0024"
+          ]
+        },
+        {
+          "message": "whenever works, and money isn't really an issue",
+          "expected_state": {
+            "destinations": [
+              "Peru"
+            ]
+          },
+          "expected_trip_ids": [
+            20
+          ],
+          "expected_labels": [],
+          "expected_alternatives": [],
+          "expects_question": false,
+          "check_tools": false,
+          "rule_refs": [
+            "ADR-0024",
+            "rule:4"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "lead-fresh-sunshine",
+      "category": "interpretation",
+      "notes": "A climate wish with a season: only the budget is missing, so no question. The places and exact winter dates are the model's call; the Northern Lights trips must not appear.",
+      "tags": [
+        "judgement"
+      ],
+      "page_state": {},
+      "turns": [
+        {
+          "message": "I need some sunshine this winter",
+          "expected_state": {},
+          "must_not_include": [
+            9,
+            11,
+            41
+          ],
+          "expected_labels": null,
+          "expects_question": false,
+          "scored_fields": [
+            "max_price",
+            "travelers"
+          ],
+          "rule_refs": [
+            "ADR-0024",
+            "profile:§9"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "lead-fresh-weather-question",
+      "category": "faq",
+      "notes": "A weather question about a place, not a trip request: answer_faq (no FAQ covers Thailand's weather, profile §8) and the search stays as it is.",
+      "page_state": {},
+      "turns": [
+        {
+          "message": "does it rain a lot in Thailand around November?",
+          "expected_state": {},
+          "expected_trip_ids": [
+            12,
+            9,
+            21,
+            17,
+            3,
+            45,
+            24,
+            11,
+            46,
+            2
+          ],
+          "expected_labels": [],
+          "expected_alternatives": [],
+          "expect_no_faq": true,
+          "rule_refs": [
+            "ADR-0024",
+            "D9",
+            "rule:5"
           ]
         }
       ]

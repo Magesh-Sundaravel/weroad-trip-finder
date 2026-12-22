@@ -22,10 +22,13 @@ ADR-0015 put the assistant inside the search bar. The page then looked like a pl
 - Sentences typed in the bar are matched as keywords; the assistant is the place for them.
 - Keyword searches in the bar cost nothing.
 - On a phone the sidebar starts closed, so the assistant is less visible there.
-- New score `question_match` (a "?" in the reply, or none, as expected) and three `lead-*` cases (47 cases).
+- New score `question_match` (a "?" in the reply, or none, as expected) and eight `lead-*` cases (52 cases).
 - The results summary now gives the dates of `price_from` (`price_from_dates`), because replies kept pairing that price with another departure.
 
 ## Evidence
 - Run `claude-haiku-5-5-v14-26c3adc-20261222T111247Z` (47 cases, 81 turns, uncommitted working tree on top of 26c3adc): `question_match`, `faq_match`, `tool_match` and `alternatives_exact` 1.00, `state_exact` 0.98, `trip_recall` 0.99, 0 leaks, 0 trip violations, `ungrounded` 0, p50 3.7 s / p95 5.5 s, $0.00056 per turn, 19,198 tokens per turn.
 - Local replays of the `faq` and `lead-*` cases, `question_match`: v12 8 of 15, v13 13 of 15, v14 25 of 25.
 - v13 (`claude-haiku-5-5-v13-26c3adc-20261222T110350Z`) was dropped: "always search first" made it search on a weather question instead of calling `answer_faq` (`faq_match` 0.83; 0 of 3 in replays, v14 5 of 5).
+- Those cases were written while v13 and v14 were being tuned, and the prompt quotes their wording, so they are tagged `smoke` (as is `faq-no-coverage`). Five `lead-fresh-*` cases were then written with wording the prompt does not quote, and v14 was run on them unchanged:
+  - Full run `claude-haiku-5-5-v14-dfb2ffc-20261222T114527Z` (52 cases, 87 turns): every quality score 1.00, 0 leaks, 0 trip violations, `ungrounded` 0, p50 3.8 s / p95 6.1 s, $0.00058 per turn.
+  - Five local replays: `question_match` 24 of 25, `faq_match` 3 of 5. Both FAQ misses said correctly that no FAQ covers Thailand's weather, but linked an unrelated one.

@@ -1031,6 +1031,92 @@ CASES = [
             ),
         ],
     ),
+    # Wording the prompt does not quote, written after v14 was final.
+    case(
+        "lead-fresh-city-break",
+        "interpretation",
+        "A type of trip only: dates and budget are missing, so show trips and ask. How the model stores 'city break' is its call.",
+        [
+            t(
+                "thinking of a city break with my friends",
+                {},
+                ["ADR-0024"],
+                labels=False,
+                scored=["date_from", "date_to", "max_price"],
+                asks=True,
+            )
+        ],
+        tags=["judgement"],
+    ),
+    case(
+        "lead-fresh-specific",
+        "interpretation",
+        "Place, month and budget in the first message: nothing is missing, so no question.",
+        [
+            t(
+                "Morocco in February for less than 1200 euros",
+                {
+                    "destinations": ["Morocco"],
+                    "max_price": 1200,
+                    "date_from": "2027-02-01",
+                    "date_to": "2027-02-28",
+                    "date_mode": "start",
+                },
+                ["ADR-0024", "D1"],
+                asks=False,
+            )
+        ],
+    ),
+    case(
+        "lead-fresh-open-dates-and-budget",
+        "accumulation",
+        "Only a place: ask. Then no preference for dates or budget, in other words than the prompt's: keep the state and don't ask again.",
+        [
+            t(
+                "we've been dreaming about Peru",
+                {"destinations": ["Peru"]},
+                ["ADR-0024"],
+                asks=True,
+            ),
+            t(
+                "whenever works, and money isn't really an issue",
+                {"destinations": ["Peru"]},
+                ["ADR-0024", "rule:4"],
+                check_tools=False,
+                asks=False,
+            ),
+        ],
+    ),
+    case(
+        "lead-fresh-sunshine",
+        "interpretation",
+        "A climate wish with a season: only the budget is missing, so no question. The places and exact winter dates are the model's call; the Northern Lights trips must not appear.",
+        [
+            t(
+                "I need some sunshine this winter",
+                {},
+                ["ADR-0024", "profile:§9"],
+                exclude=NORTHERN_LIGHTS,
+                labels=False,
+                scored=["max_price", "travelers"],
+                asks=False,
+            )
+        ],
+        tags=["judgement"],
+    ),
+    case(
+        "lead-fresh-weather-question",
+        "faq",
+        "A weather question about a place, not a trip request: answer_faq (no FAQ covers Thailand's weather, profile §8) and the search stays as it is.",
+        [
+            t(
+                "does it rain a lot in Thailand around November?",
+                {},
+                ["ADR-0024", "D9", "rule:5"],
+                no_faq=True,
+            )
+        ],
+    ),
 ]
 
 
@@ -1104,6 +1190,10 @@ def build_turn(spec: dict) -> dict:
 
 
 SMOKE_WHY = {
+    "lead-warm": "'somewhere warm' is quoted in the prompt",
+    "lead-place-then-dates": "'Japan' is the prompt's example of asking for dates",
+    "lead-no-preference": "both messages are quoted in the prompt",
+    "faq-no-coverage": "the prompt quotes a question about Japan's weather",
     "zero-safari-under-1500": "'safari' is the travel type's own name, the prompt's example",
     "switch-destination": "'Latin America' is in the prompt's region list",
 }

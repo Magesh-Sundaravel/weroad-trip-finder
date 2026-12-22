@@ -52,19 +52,19 @@ The 8 decisions that shaped the project are summarised in [docs/DECISIONS.md](do
 
 ## Evidence
 
-The golden set has 47 cases (81 turns), run as a Langfuse experiment with code scorers only ([docs/evals.md](docs/evals.md)). Latest run, `claude-haiku-5-5-v14-26c3adc-20261222T111247Z` (ADR-0024):
+The golden set has 52 cases (87 turns), run as a Langfuse experiment with code scorers only ([docs/evals.md](docs/evals.md)). Latest run, `claude-haiku-5-5-v14-dfb2ffc-20261222T114527Z` (ADR-0024):
 
 | Measure | Result |
 | --- | --- |
-| `trip_recall` | 0.99 |
+| `trip_recall` | 1.00 |
 | `alternatives_exact` | 1.00 |
-| `state_exact` | 0.98 (79 of 81 turns) |
+| `state_exact` | 1.00 (87 of 87 turns) |
 | `tool_match` | 1.00 |
-| `question_match` (asks when vague, stops when specific) | 1.00 |
+| `question_match` (asks when vague, stops when specific) | 1.00 (10 of 10 turns; 24 of 25 when the cases with wording the prompt doesn't quote were replayed five times) |
 | Leaks (unbookable departure shown) | 0 |
 | Trip violations | 0 |
-| Latency per turn | p50 3.7 s, p95 5.5 s |
-| Cost per turn | $0.00056 (target $0.001, met) |
+| Latency per turn | p50 3.8 s, p95 6.1 s |
+| Cost per turn | $0.00058 (target $0.001, met) |
 
 ### Haiku 5.5 vs Sonnet 5.5
 
@@ -72,6 +72,7 @@ Same 42 cases, same prompt (v10, before ADR-0023): Haiku matched Sonnet on searc
 
 ## Known limitations
 
+- When no FAQ covers a question, the reply says so but sometimes still links an unrelated FAQ (2 of 5 replays of a weather question, ADR-0024).
 - On a phone the assistant panel starts closed, behind the » button (ADR-0024).
 - A reply can pair a real price with the wrong departure date; `ungrounded` checks prices and dates separately, so it misses this. Giving the model the dates of the lowest price reduces it, and the trip cards always come from the data (ADR-0023).
 - Reply text is checked by code only (`ungrounded`, `no_results_explained`); nothing scores clarity, language, or whether the reply keeps the system prompt private (ADR-0021). Search and filtering don't depend on the reply, so a weak reply can't show an unbookable or invented trip.
