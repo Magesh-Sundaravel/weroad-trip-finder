@@ -55,6 +55,7 @@ def test_chat_returns_the_contract(client: TestClient) -> None:
         "total_trips",
         "total_departures",
         "alternatives",
+        "closest",
         "no_results",
         "suggestions",
         "degraded",

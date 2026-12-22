@@ -16,6 +16,10 @@ _Avoid_: fallback, suggestion, relaxed result
 A label under an assistant reply showing the readable value of a **SearchState** field that the turn changed ("Low effort", "Relax", "cooking"), found by comparing the state before the message with the state the reply returns. Internal fields such as the text synonyms never get one.
 _Avoid_: chip, diff, state chip
 
+**Closest trip**:
+A bookable trip shown when no single **Relaxation** finds anything: it misses the fewest constraints of the **SearchState** and says which ones ("Doesn't match: dates, budget"). A search returns at most 3 (ADR-0023).
+_Avoid_: near match, fallback trip
+
 **Departure**:
 One dated run of a trip, with its own dates, price, sales status and seats. Each trip has several. The source data calls it a `tour`.
 _Avoid_: tour, date, session
@@ -37,7 +41,7 @@ One user message plus the assistant's reply. It is what the cost guard counts an
 _Avoid_: request, exchange
 
 **Relaxation**:
-Dropping one constraint of the **SearchState** and ranking the remaining trips by their distance to it, so a zero-results search can still produce an **Alternative**. One constraint at a time, never chained.
+Dropping one constraint of the **SearchState** and ranking the remaining trips by their distance to it, so a zero-results search can still produce an **Alternative**. One constraint at a time; when that isn't enough, the search shows **Closest trips** instead.
 _Avoid_: widening, loosening, fallback
 
 **Match score**:

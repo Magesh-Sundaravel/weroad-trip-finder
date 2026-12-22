@@ -38,7 +38,7 @@ def test_tool_enums_are_the_sorted_catalog_values(catalog: Catalog) -> None:
     raw = _raw_trips()
     props = _patch_tool(catalog)["input_schema"]["properties"]["set"]["properties"]
 
-    # The default prompt is v10: places with no trips are valid destinations too.
+    # From prompt v10, places with no trips are valid destinations too.
     assert props["destinations"]["items"]["enum"] == sorted(
         {t["destination"] for t in raw} | set(NEARBY_BY_UNOFFERED_PLACE)
     )
@@ -69,8 +69,8 @@ def test_prompt_maps_latin_america_to_its_destinations(catalog: Catalog) -> None
     ) in prompt
 
 
-def test_default_prompt_version_is_v10() -> None:
-    assert Settings(_env_file=None).prompt_version == "v10"
+def test_default_prompt_version_is_v12() -> None:
+    assert Settings(_env_file=None).prompt_version == "v12"
 
 
 def test_v4_prompt_makes_clear_the_only_unset_and_v3_does_not_say_so(
@@ -203,3 +203,19 @@ def test_v10_prompt_lists_places_with_no_trips_and_forbids_text_for_them(
     assert "Brazil" in v10 and "Brazil" not in v9
     assert "Never put such a place in `text`" in v10
     assert "$" not in v10
+
+
+def test_v11_prompt_explains_alternatives_and_closest_trips(catalog: Catalog) -> None:
+    v11 = render_system_prompt(catalog, "v11")
+
+    assert "`closest` (only when no single change is enough)" in v11
+    assert "drop the dates, then drop the destination" not in v11
+    assert "$" not in v11
+
+
+def test_v12_prompt_ties_each_price_to_its_own_departure(catalog: Catalog) -> None:
+    v12 = render_system_prompt(catalog, "v12")
+
+    assert "both must come from the same departure" in v12
+    assert "name only its first trip" in v12
+    assert "$" not in v12

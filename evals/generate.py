@@ -948,6 +948,35 @@ CASES = [
             )
         ],
     ),
+    case(
+        "zero-cheap-asia",
+        "zero-results",
+        "'cheap' is max_price 500 (prompt) and no Asia trip costs that little: the budget Alternative shows the cheapest Asia trips, the continent one other trips under €500 (ADR-0023).",
+        [
+            t(
+                "a cheap trip in Asia",
+                {"continents": ["Asia"], "max_price": 500},
+                ["rule:2", "ADR-0023"],
+            )
+        ],
+    ),
+    case(
+        "zero-closest-trips",
+        "zero-results",
+        "Dates, budget and destination all block: no single change finds a trip, so the closest trips are shown with what each one misses (ADR-0023).",
+        [
+            t(
+                "Japan, 19-24 October, under €500",
+                {
+                    "destinations": ["Japan"],
+                    "max_price": 500,
+                    "date_from": "2026-10-19",
+                    "date_to": "2026-10-24",
+                },
+                ["rule:2", "ADR-0023"],
+            )
+        ],
+    ),
 ]
 
 
@@ -990,6 +1019,8 @@ def build_turn(spec: dict) -> dict:
             }
             for a in r.alternatives
         ]
+        if r.closest:
+            out["expected_closest_ids"] = [c.hit.trip.id for c in r.closest]
         if r.no_results is not None:
             nr = r.no_results
             out["expected_no_results"] = {

@@ -285,6 +285,7 @@ def _setup(
         total_trips=len(shown),
         total_departures=2 * len(shown),
         alternatives=alternatives,
+        closest=[],
         no_results=None,
         suggestions=[],
     )

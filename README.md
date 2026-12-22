@@ -31,7 +31,7 @@ These are enforced in code (filters, validators, tests), never only in the promp
 1. **Only bookable departures are shown.**
    - Shown: `salesStatus` not in {`SOLD_OUT`, `NOT_AVAILABLE`, `WAITING_LIST`} and `seatsLeft > 0`.
    - Never shown: `SOLD_OUT`, `NOT_AVAILABLE`, `WAITING_LIST`, or departures starting before **Demo today**.
-2. **Zero results is never a dead end.** If strict search returns nothing, one constraint at a time is relaxed (never chained), only dates then destination (ADR-0016; a place with no trips counts as a destination, ADR-0020), by dropping it and ranking by distance to it. Up to 2 labelled alternatives ("Keep X, change Y") are returned; if none, the user is told and advised which filter to remove. Rule 1 is never relaxed.
+2. **Zero results is never a dead end.** If strict search returns nothing, one constraint at a time is relaxed by dropping it and ranking by distance to it, and up to 2 labelled alternatives ("Keep X, change Y") are shown. If no single change is enough, the page shows up to 3 closest trips, each saying which filters it doesn't match (ADR-0023). Rule 1 is never relaxed.
 3. **Start from the current search state.** Text, dates and filters from the search page are the initial state; the user never repeats them. Every message typed in the bar goes to the LLM, which updates the state (text, destination, dates) instead of using it as raw text (ADR-0015).
 4. **Refinements accumulate.** Dates carry a `date_mode`: `fit` (the whole departure inside the window, default for exact days) or `start` (only the start date, for vague dates). State is explicit and structured (`SearchState`), not hidden in chat history.
 5. **Never invent trips, prices, dates or availability.** The LLM interprets and explains; tools retrieve and filter.
@@ -52,28 +52,29 @@ The 8 decisions that shaped the project are summarised in [docs/DECISIONS.md](do
 
 ## Evidence
 
-The golden set has 42 cases (74 turns), run as a Langfuse experiment with code scorers only ([docs/evals.md](docs/evals.md)). Latest run, `claude-haiku-5-5-v10-697782b-20261209T002304Z` (ADR-0020):
+The golden set has 44 cases (76 turns), run as a Langfuse experiment with code scorers only ([docs/evals.md](docs/evals.md)). Latest run, `claude-haiku-5-5-v12-616ec75-20261222T104432Z` (ADR-0023):
 
 | Measure | Result |
 | --- | --- |
 | `trip_recall` | 1.00 |
 | `alternatives_exact` | 1.00 |
-| `state_exact` | 0.97 (72 of 74 turns) |
-| `tool_match` | 0.99 |
+| `state_exact` | 0.99 (75 of 76 turns) |
+| `tool_match` | 1.00 |
 | Leaks (unbookable departure shown) | 0 |
 | Trip violations | 0 |
-| Latency per turn | p50 3.4 s, p95 5.3 s |
-| Cost per turn | $0.00051 (target $0.001, met) |
+| Latency per turn | p50 3.3 s, p95 5.5 s |
+| Cost per turn | $0.00053 (target $0.001, met) |
 
 ### Haiku 5.5 vs Sonnet 5.5
 
-Same 42 cases, same prompt: Haiku matched Sonnet on search state and was better on trip recall and order, at about 1/16 of the cost per turn ($0.00051 vs $0.00828). **Decision: keep Haiku.** Full comparison table and latency analysis: [docs/evals.md](docs/evals.md#haiku-55-vs-sonnet-55); decision: [ADR-0006](docs/adr/0006-default-model.md).
+Same 42 cases, same prompt (v10, before ADR-0023): Haiku matched Sonnet on search state and was better on trip recall and order, at about 1/16 of the cost per turn ($0.00051 vs $0.00828). **Decision: keep Haiku.** Full comparison table and latency analysis: [docs/evals.md](docs/evals.md#haiku-55-vs-sonnet-55); decision: [ADR-0006](docs/adr/0006-default-model.md).
 
 ## Known limitations
 
+- A reply can pair a real price with the wrong departure date; `ungrounded` checks prices and dates separately, so it misses this. Prompt v12 reduces it, and the trip cards always come from the data (ADR-0023).
 - Reply text is checked by code only (`ungrounded`, `no_results_explained`); nothing scores clarity, language, or whether the reply keeps the system prompt private (ADR-0021). Search and filtering don't depend on the reply, so a weak reply can't show an unbookable or invented trip.
 - Prompt weaknesses kept on purpose and visible in the evals: "not too pricey" can map to €1,000 instead of €500 (ADR-0019), and the model sometimes answers "other dates" from the three departures in its summary without calling `get_trip_details` (ADR-0020).
-- Only 15 hand-listed places with no trips (Brazil, Chile, Germany, ...) get a relaxation button; any other unknown place falls back to free text with no button (ADR-0020).
+- Only 15 hand-listed places with no trips (Brazil, Chile, Germany, ...) get trips from the same region when nothing matches; any other unknown place is searched as free text, so the trips offered instead are unrelated to it (ADR-0020, ADR-0023).
 
 ## Repository layout
 

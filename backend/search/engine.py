@@ -3,7 +3,7 @@ from datetime import date
 from catalog import Catalog
 from search.hits import scored_hits
 from search.ranking import sorted_order
-from search.relaxation import relax, set_constraints
+from search.relaxation import closest_trips, relax, set_constraints
 from search.results import NoResults, SearchResult, TripHit
 from search.state import SearchState
 
@@ -34,18 +34,21 @@ def search(
     state.check_against(catalog)
     ordered = _strict_hits(state, catalog, today)
     alternatives = ()
+    closest = ()
     no_results = None
     if not ordered:
         no_results = _travelers_cause(state, catalog, today)
-        if no_results is None:
-            alternatives = relax(state, catalog, today)
-            if not alternatives:
-                no_results = NoResults(suggest_remove=set_constraints(state))
+        alternatives = relax(state, catalog, today)
+        if not alternatives:
+            closest = closest_trips(state, catalog, today)
+        if not (no_results or alternatives or closest):
+            no_results = NoResults(suggest_remove=set_constraints(state))
     return SearchResult(
         hits=tuple(ordered[:limit]),
         total_trips=len(ordered),
         total_departures=sum(len(h.departures) for h in ordered),
         alternatives=alternatives,
+        closest=closest,
         no_results=no_results,
     )
 

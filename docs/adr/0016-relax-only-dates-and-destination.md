@@ -1,5 +1,7 @@
 # 0016. Relax only dates, then destination
 
+Superseded by ADR-0023 (every filter is relaxed again, then closest trips).
+
 Amended by ADR-0020 (a place with no trips, such as Brazil, is a destination, so dropping it offers trips near it).
 
 ## Context

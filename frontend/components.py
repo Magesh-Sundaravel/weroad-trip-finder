@@ -4,7 +4,7 @@ from datetime import date
 from typing import Any
 
 import streamlit as st
-from api_client import AlternativeOut, DepartureOut, SearchOut, TripOut
+from api_client import AlternativeOut, ClosestTripOut, DepartureOut, SearchOut, TripOut
 
 EFFORT = {"LOW": "Low effort", "MEDIUM": "Medium effort", "HIGH": "High effort"}
 LIST_FIELDS = ("destinations", "continents", "travel_types")
@@ -82,9 +82,11 @@ def departure_line(departure: DepartureOut) -> str:
     )
 
 
-def trip_tile(trip: TripOut) -> None:
+def trip_tile(trip: TripOut, note: str | None = None) -> None:
     """Render one trip in the grid: what decides a booking, a See trip link, the dates."""
     st.markdown(f"**{trip.title}**")
+    if note:
+        st.markdown(f":orange[{note}]")
     st.markdown(f":gray[{trip.destination_label} · {trip.destination}]")
     facts = [f"{trip.number_of_days} days"]
     if trip.rating is not None:
@@ -174,6 +176,16 @@ def trips_and_departures(
         departures_tab(trips, total_departures, sort)
 
 
+def closest_block(closest: list[ClosestTripOut]) -> None:
+    """Render the closest trips, each with the filters it doesn't match."""
+    if not closest:
+        return
+    st.markdown("These trips come closest")
+    for col, close in zip(st.columns(3), closest):
+        with col, st.container(border=True):
+            trip_tile(close.trip, close.label)
+
+
 def pick_alternative(index: int) -> None:
     """Show the trips of one Alternative; no backend call."""
     st.session_state.alternative = index
@@ -182,11 +194,11 @@ def pick_alternative(index: int) -> None:
 def alternatives_block(
     alternatives: list[AlternativeOut], sort: str | None = None
 ) -> None:
-    """Render one button per Alternative and the trips of the picked one."""
+    """Render one button per Alternative and the trips of the picked one, at first the first."""
     if not alternatives:
         return
-    picked = st.session_state.get("alternative")
-    st.markdown("Pick an option to see its trips")
+    picked = st.session_state.get("alternative", 0)
+    st.markdown("These trips come closest. Pick what to change:")
     for i, alt in enumerate(alternatives):
         mark = "● " if picked == i else ""
         st.button(
@@ -195,17 +207,17 @@ def alternatives_block(
             on_click=pick_alternative,
             args=(i,),
         )
-    if picked is not None and picked < len(alternatives):
-        shown = alternatives[picked].results
-        count = sum(len(t.departures) for t in shown)
-        trips_and_departures(shown, len(shown), count, sort)
+    shown = alternatives[picked].results
+    count = sum(len(t.departures) for t in shown)
+    trips_and_departures(shown, len(shown), count, sort)
 
 
 def results(response: SearchOut) -> None:
-    """Render trips, or the no-match prompt with its Alternatives."""
+    """Render trips, or the no-match prompt with its Alternatives or closest trips."""
     if not response.results:
         st.markdown("**No exact match**")
         alternatives_block(response.alternatives, response.state.get("sort"))
+        closest_block(response.closest)
         return
     trips_and_departures(
         response.results[:10],

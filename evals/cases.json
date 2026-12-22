@@ -736,17 +736,36 @@
             "min_days": 8
           },
           "expected_trip_ids": [],
-          "expected_labels": [],
-          "expected_alternatives": [],
-          "expected_no_results": {
-            "blocked_by": null,
-            "max_seats": null,
-            "suggest_remove": [
-              "budget",
-              "duration",
-              "continent"
-            ]
-          },
+          "expected_labels": [
+            "Keep at least 8 days, Europe, change budget",
+            "Keep under €400, Europe, change duration"
+          ],
+          "expected_alternatives": [
+            {
+              "relaxed": "budget",
+              "kept": [
+                "duration",
+                "continent"
+              ],
+              "trip_ids": [
+                10,
+                9,
+                25
+              ]
+            },
+            {
+              "relaxed": "duration",
+              "kept": [
+                "budget",
+                "continent"
+              ],
+              "trip_ids": [
+                12,
+                21,
+                46
+              ]
+            }
+          ],
           "rule_refs": [
             "rule:2",
             "rule:4",
@@ -1143,8 +1162,31 @@
             "travelers": 3
           },
           "expected_trip_ids": [],
-          "expected_labels": [],
-          "expected_alternatives": [],
+          "expected_labels": [
+            "Keep Peru, change dates",
+            "Keep 2026-12-27 to 2027-01-07, change destination"
+          ],
+          "expected_alternatives": [
+            {
+              "relaxed": "dates",
+              "kept": [
+                "destination"
+              ],
+              "trip_ids": [
+                20
+              ]
+            },
+            {
+              "relaxed": "destination",
+              "kept": [
+                "dates"
+              ],
+              "trip_ids": [
+                33,
+                41
+              ]
+            }
+          ],
           "expected_no_results": {
             "blocked_by": "travelers",
             "max_seats": 2,
@@ -1373,16 +1415,33 @@
             ]
           },
           "expected_trip_ids": [],
-          "expected_labels": [],
-          "expected_alternatives": [],
-          "expected_no_results": {
-            "blocked_by": null,
-            "max_seats": null,
-            "suggest_remove": [
-              "budget",
-              "travel_types"
-            ]
-          },
+          "expected_labels": [
+            "Keep Safari, change budget",
+            "Keep under €1,500, change travel types"
+          ],
+          "expected_alternatives": [
+            {
+              "relaxed": "budget",
+              "kept": [
+                "travel_types"
+              ],
+              "trip_ids": [
+                26,
+                44
+              ]
+            },
+            {
+              "relaxed": "travel_types",
+              "kept": [
+                "budget"
+              ],
+              "trip_ids": [
+                12,
+                21,
+                17
+              ]
+            }
+          ],
           "rule_refs": [
             "rule:2",
             "D3",
@@ -1679,15 +1738,11 @@
           "expected_trip_ids": [],
           "expected_labels": [],
           "expected_alternatives": [],
-          "expected_no_results": {
-            "blocked_by": null,
-            "max_seats": null,
-            "suggest_remove": [
-              "budget",
-              "duration",
-              "destination"
-            ]
-          },
+          "expected_closest_ids": [
+            12,
+            3,
+            46
+          ],
           "rule_refs": [
             "D1",
             "D5",
@@ -1987,7 +2042,8 @@
           },
           "expected_trip_ids": [],
           "expected_labels": [
-            "Keep up to 10 days, Asia, change dates"
+            "Keep up to 10 days, Asia, change dates",
+            "Keep 2026-11-20 to 2026-11-27, up to 10 days, change continent"
           ],
           "expected_alternatives": [
             {
@@ -2000,6 +2056,18 @@
                 45,
                 28,
                 40
+              ]
+            },
+            {
+              "relaxed": "continent",
+              "kept": [
+                "dates",
+                "duration"
+              ],
+              "trip_ids": [
+                5,
+                46,
+                3
               ]
             }
           ],
@@ -2023,7 +2091,8 @@
           },
           "expected_trip_ids": [],
           "expected_labels": [
-            "Keep Asia, change dates"
+            "Keep Asia, change dates",
+            "Keep 2026-11-20 to 2026-11-27, change continent"
           ],
           "expected_alternatives": [
             {
@@ -2035,6 +2104,17 @@
                 4,
                 45,
                 28
+              ]
+            },
+            {
+              "relaxed": "continent",
+              "kept": [
+                "dates"
+              ],
+              "trip_ids": [
+                5,
+                46,
+                3
               ]
             }
           ],
@@ -2437,6 +2517,87 @@
             "ADR-0020",
             "glossary:Unoffered place",
             "D1"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "zero-cheap-asia",
+      "category": "zero-results",
+      "notes": "'cheap' is max_price 500 (prompt) and no Asia trip costs that little: the budget Alternative shows the cheapest Asia trips, the continent one other trips under €500 (ADR-0023).",
+      "page_state": {},
+      "turns": [
+        {
+          "message": "a cheap trip in Asia",
+          "expected_state": {
+            "continents": [
+              "Asia"
+            ],
+            "max_price": 500
+          },
+          "expected_trip_ids": [],
+          "expected_labels": [
+            "Keep Asia, change budget",
+            "Keep under €500, change continent"
+          ],
+          "expected_alternatives": [
+            {
+              "relaxed": "budget",
+              "kept": [
+                "continent"
+              ],
+              "trip_ids": [
+                15,
+                40,
+                8
+              ]
+            },
+            {
+              "relaxed": "continent",
+              "kept": [
+                "budget"
+              ],
+              "trip_ids": [
+                12,
+                21,
+                46
+              ]
+            }
+          ],
+          "rule_refs": [
+            "rule:2",
+            "ADR-0023"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "zero-closest-trips",
+      "category": "zero-results",
+      "notes": "Dates, budget and destination all block: no single change finds a trip, so the closest trips are shown with what each one misses (ADR-0023).",
+      "page_state": {},
+      "turns": [
+        {
+          "message": "Japan, 19-24 October, under €500",
+          "expected_state": {
+            "destinations": [
+              "Japan"
+            ],
+            "max_price": 500,
+            "date_from": "2026-10-19",
+            "date_to": "2026-10-24"
+          },
+          "expected_trip_ids": [],
+          "expected_labels": [],
+          "expected_alternatives": [],
+          "expected_closest_ids": [
+            2,
+            21,
+            12
+          ],
+          "rule_refs": [
+            "rule:2",
+            "ADR-0023"
           ]
         }
       ]

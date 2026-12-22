@@ -6,7 +6,7 @@ from statistics import mean
 
 from agent.tools.answer_faq import ANSWER_FAQ
 from agent.trace import ToolCallTrace
-from catalog import Catalog, SalesStatus, is_bookable
+from catalog import Catalog, SalesStatus, Trip, is_bookable
 from pydantic import BaseModel
 from search.response import AlternativeOut, SearchResponse
 from search.results import NoResults, Removable
@@ -349,6 +349,15 @@ def _mentions(message: str) -> tuple[list[int], list[tuple[int, int]]]:
     return prices, days
 
 
+def _shown_trips(response: SearchResponse) -> list[Trip]:
+    """Every trip the response shows: results, Alternatives and closest trips."""
+    return [
+        *response.results,
+        *(t for a in response.alternatives for t in a.results),
+        *(c.trip for c in response.closest),
+    ]
+
+
 def ungrounded_mentions(
     message: str,
     response: SearchResponse,
@@ -379,9 +388,7 @@ def ungrounded_mentions(
         The prices ("€1909") and dates ("12-03" as month-day) mentioned that
         aren't in the data.
     """
-    shown = {t.id for t in response.results} | {
-        t.id for a in response.alternatives for t in a.results
-    }
+    shown = {t.id for t in _shown_trips(response)}
     departures = [
         d
         for trip_id in shown
@@ -467,7 +474,7 @@ def leaks(response: SearchResponse, catalog: Catalog, today: date) -> int:
     Returns:
         The number of Leaks; it must be 0.
     """
-    trips = response.results + [t for a in response.alternatives for t in a.results]
+    trips = _shown_trips(response)
     travelers = response.state.travelers
     return sum(
         _is_leak(d.id, catalog, today, travelers) or not is_bookable(d, today)
@@ -579,7 +586,10 @@ def score_turn(
         alternatives_exact=(
             None
             if judged
-            else alternatives_exact(turn.expected_alternatives, response.alternatives)
+            else int(
+                alternatives_exact(turn.expected_alternatives, response.alternatives)
+                and turn.expected_closest_ids == [c.trip.id for c in response.closest]
+            )
         ),
         no_results_match=(
             None

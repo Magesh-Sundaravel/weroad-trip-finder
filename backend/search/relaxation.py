@@ -6,15 +6,23 @@ from catalog import Catalog, Departure, Trip
 from catalog.continents import nearby_destinations
 from search.hits import scored_hits
 from search.ranking import sorted_order
-from search.results import Alternative, Constraint, Removable, TripHit
+from search.results import Alternative, ClosestTrip, Constraint, Removable, TripHit
 from search.state import SearchState
 
 MAX_ALTERNATIVES = 2
 HITS_PER_ALTERNATIVE = 3
+MAX_CLOSEST = 3
 
-# Only these are offered as alternatives, in this order (ADR-0016); the others
-# stay in `_CANDIDATES` so `kept` and labels remain complete.
-_RELAXED = (Constraint.DATES, Constraint.DESTINATION)
+# The SearchState fields each constraint owns.
+_FIELDS: dict[Constraint, tuple[str, ...]] = {
+    Constraint.DATES: ("date_from", "date_to"),
+    Constraint.BUDGET: ("min_price", "max_price"),
+    Constraint.DURATION: ("min_days", "max_days"),
+    Constraint.TEXT: ("text", "text_synonyms"),
+    Constraint.TRAVEL_TYPES: ("travel_types",),
+    Constraint.DESTINATION: ("destinations",),
+    Constraint.CONTINENT: ("continents",),
+}
 
 _Distance = Callable[[Trip, Departure, SearchState], int]
 
@@ -114,8 +122,7 @@ def _drop_destination(state: SearchState, catalog: Catalog) -> SearchState | Non
     )
 
 
-# Priority order (ADR-0004), all 7 constraints so `kept` and labels are complete;
-# only `_RELAXED` of them is offered as an alternative (ADR-0016).
+# Priority order (ADR-0004); all 7 are offered as alternatives (ADR-0023).
 # The last four have no `distance`: they rank by `sort`/default.
 _CANDIDATES: tuple[_Candidate, ...] = (
     _Candidate(
@@ -144,7 +151,7 @@ _CANDIDATES: tuple[_Candidate, ...] = (
     ),
     _Candidate(
         Constraint.TEXT,
-        "text",
+        "search words",
         _clear(text=None, text_synonyms=[]),
         lambda s: bool(s.text),
         lambda s: str(s.text),
@@ -207,11 +214,10 @@ def relax(state: SearchState, catalog: Catalog, today: date) -> tuple[Alternativ
     """Return up to 2 alternatives, each dropping exactly one constraint.
 
     Call only when the strict search is empty. Candidates run in priority
-    order; unset ones and constraints outside `_RELAXED` are skipped; a candidate
-    with no results, or whose full set of trip ids equals an already kept
-    alternative's, is skipped; the first 2 kept are returned. Rule 1 and every
-    non-relaxable field stay applied, because the relaxed state only clears the
-    candidate's own fields.
+    order; unset ones are skipped; a candidate with no results, or whose full
+    set of trip ids equals an already kept alternative's, is skipped; the first
+    2 kept are returned. Rule 1 and every non-relaxable field stay applied,
+    because the relaxed state only clears the candidate's own fields.
 
     Args:
         state: The strict search state.
@@ -225,8 +231,6 @@ def relax(state: SearchState, catalog: Catalog, today: date) -> tuple[Alternativ
     alternatives: list[Alternative] = []
     seen: set[frozenset[int]] = set()
     for candidate in active:
-        if candidate.constraint not in _RELAXED:
-            continue
         relaxed = candidate.drop(state, catalog)
         if relaxed is None:
             continue
@@ -247,6 +251,84 @@ def relax(state: SearchState, catalog: Catalog, today: date) -> tuple[Alternativ
         if len(alternatives) == MAX_ALTERNATIVES:
             break
     return tuple(alternatives)
+
+
+def _keep_only(state: SearchState, kept: Constraint | None) -> SearchState:
+    """Unset every relaxable constraint except `kept`; the hard filters stay."""
+    unset = SearchState()
+    return state.model_copy(
+        update={
+            field: getattr(unset, field)
+            for constraint, fields in _FIELDS.items()
+            if constraint is not kept
+            for field in fields
+        }
+    )
+
+
+def closest_trips(
+    state: SearchState, catalog: Catalog, today: date
+) -> tuple[ClosestTrip, ...]:
+    """Return up to 3 trips that miss the fewest relaxable constraints (ADR-0023).
+
+    Call only when the strict search and `relax` are both empty. Rule 1 and the
+    hard filters (travelers, age, effort, confirmed, private room) stay applied.
+    Order: fewest missed constraints, then the asked destination, then one near
+    it, then distance to the dates, budget and duration, then earliest start.
+
+    Args:
+        state: The strict search state.
+        catalog: The catalog to search.
+        today: Demo today.
+
+    Returns:
+        Closest trips, best first; empty when no constraint is set or the hard
+        filters alone exclude everything.
+    """
+
+    def passing(relaxed: SearchState) -> set[tuple[int, str]]:
+        hits = scored_hits(relaxed, catalog, today)
+        return {(h.trip.id, d.id) for h in hits for d in h.departures}
+
+    active = [c for c in _CANDIDATES if c.is_set(state)]
+    if not active:
+        return ()
+    passed = {c: passing(_keep_only(state, c.constraint)) for c in active}
+    area = _drop_destination(_keep_only(state, Constraint.DESTINATION), catalog)
+    near = passing(area) if area else set()
+
+    def missed(trip: Trip, departure: Departure) -> tuple[_Candidate, ...]:
+        return tuple(c for c in active if (trip.id, departure.id) not in passed[c])
+
+    def key(trip: Trip, departure: Departure) -> tuple:
+        misses = missed(trip, departure)
+        place = 0
+        if any(c.constraint is Constraint.DESTINATION for c in misses):
+            place = 1 if (trip.id, departure.id) in near else 2
+        gaps = [c.distance(trip, departure, state) for c in active if c.distance]
+        return (
+            len(misses),
+            place,
+            *gaps,
+            departure.start_date,
+            trip.id,
+            departure.id,
+        )
+
+    ranked = []
+    for hit in scored_hits(_keep_only(state, None), catalog, today):
+        trip = hit.trip
+        ordered = sorted(hit.departures, key=lambda d: key(trip, d))
+        misses = missed(trip, ordered[0])
+        same = tuple(d for d in ordered if missed(trip, d) == misses)
+        closest = ClosestTrip(
+            hit=TripHit(trip=trip, departures=same),
+            missed=tuple(c.constraint for c in misses),
+            label=f"Doesn't match: {', '.join(c.name for c in misses)}",
+        )
+        ranked.append((key(trip, ordered[0]), closest))
+    ranked.sort(key=lambda r: r[0])
+    return tuple(closest for _, closest in ranked[:MAX_CLOSEST])
 
 
 def set_constraints(state: SearchState) -> tuple[Removable, ...]:

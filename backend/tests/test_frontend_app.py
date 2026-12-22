@@ -8,6 +8,7 @@ from api_client import (
     AlternativeOut,
     ApiError,
     ChatOut,
+    ClosestTripOut,
     DepartureOut,
     NoResultsOut,
     RatingOut,
@@ -75,6 +76,7 @@ class StubClient:
         self.total = 12
         self.total_departures = 36
         self.alternatives: list[AlternativeOut] = []
+        self.closest: list[ClosestTripOut] = []
         self.no_results: NoResultsOut | None = None
         self.suggestions: list[str] = []
         self.chat_calls: list[tuple[dict[str, Any], list[dict[str, str]], str]] = []
@@ -106,6 +108,7 @@ class StubClient:
             total_trips=self.total,
             total_departures=self.total_departures,
             alternatives=self.alternatives,
+            closest=self.closest,
             no_results=self.no_results,
             suggestions=self.suggestions,
             message=self.reply_message,
@@ -122,6 +125,7 @@ class StubClient:
             total_trips=self.total,
             total_departures=self.total_departures,
             alternatives=self.alternatives,
+            closest=self.closest,
             no_results=self.no_results,
             suggestions=self.suggestions,
         )
@@ -586,7 +590,7 @@ def two_alternatives(stub: StubClient) -> None:
     ]
 
 
-def test_alternatives_are_blue_buttons_with_nothing_selected_and_a_hint(
+def test_alternatives_are_blue_buttons_with_the_first_one_shown(
     app: AppTest, stub: StubClient
 ) -> None:
     two_alternatives(stub)
@@ -594,12 +598,28 @@ def test_alternatives_are_blue_buttons_with_nothing_selected_and_a_hint(
     filtered_search(app)
 
     assert [b.label for b in app.button if b.key.startswith("alternative")] == [
-        ":blue[Keep Japan, change dates]",
+        "● :blue[Keep Japan, change dates]",
         ":blue[Keep dates, change budget]",
     ]
     text = shown(app)
-    assert "Pick an option to see its trips" in text
-    assert "Tokyo Lights" not in text and "Peru Trek" not in text
+    assert "These trips come closest" in text
+    assert "Tokyo Lights" in text and "Peru Trek" not in text
+
+
+def test_closest_trips_are_shown_with_the_filters_they_miss(
+    app: AppTest, stub: StubClient
+) -> None:
+    no_match(stub)
+    stub.closest = [
+        ClosestTripOut(label="Doesn't match: dates, budget", trip=trip("Tokyo Lights"))
+    ]
+
+    filtered_search(app)
+
+    text = shown(app)
+    assert "No exact match" in text
+    assert "Tokyo Lights" in text
+    assert "Doesn't match: dates, budget" in text
 
 
 def test_clicking_an_alternative_shows_only_its_trips_and_switches_without_calls(
@@ -628,12 +648,12 @@ def test_a_new_search_resets_the_selected_alternative(
 ) -> None:
     two_alternatives(stub)
     filtered_search(app)
-    app.button(key="alternative_0").click().run()
+    app.button(key="alternative_1").click().run()
+    assert "Peru Trek" in shown(app)
 
     app.button(key="search").click().run()
 
-    assert "Tokyo Lights" not in shown(app)
-    assert "Pick an option to see its trips" in shown(app)
+    assert "Tokyo Lights" in shown(app) and "Peru Trek" not in shown(app)
 
 
 def test_the_bar_is_the_only_input_and_shows_the_search_text_caption(

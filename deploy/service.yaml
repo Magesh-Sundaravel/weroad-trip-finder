@@ -44,7 +44,7 @@ spec:
             - name: LLM_EFFORT
               value: low
             - name: PROMPT_VERSION
-              value: v10
+              value: v12
             - name: TRACE_SOURCE
               value: dev
             - name: LANGFUSE_PUBLIC_KEY
