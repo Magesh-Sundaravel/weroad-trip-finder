@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """PostToolUse hook (Edit|Write|MultiEdit): ruff-fix then ruff-format ``.py`` files.
 
-Runs ``ruff check --fix`` and THEN ``ruff format`` through the backend uv
+Runs ``ruff check --fix`` and THEN ``ruff format`` through the repo's uv
 environment. Exit 2 (with ruff's output) only when ruff reports issues it
 cannot fix. If ruff/uv is unavailable the hook warns and exits 1 (non-blocking).
 """
@@ -21,9 +21,9 @@ PROJECT_DIR = Path(
 
 
 def run_ruff(*args: str) -> subprocess.CompletedProcess[str]:
-    """Run ruff via the backend uv project and capture its output."""
+    """Run ruff via uv and capture its output."""
     return subprocess.run(
-        ["uv", "run", "--project", "backend", "ruff", *args],
+        ["uv", "run", "ruff", *args],
         cwd=PROJECT_DIR,
         capture_output=True,
         check=False,
@@ -41,7 +41,7 @@ def main() -> int:
         check = run_ruff("check", "--fix", file_path)
         if "Failed to spawn" in check.stderr:
             print(
-                "format_file: ruff is not installed in backend/; skipping.",
+                "format_file: ruff is not installed; skipping.",
                 file=sys.stderr,
             )
             return 1

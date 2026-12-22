@@ -4,6 +4,7 @@ from pathlib import Path
 from typing import Literal, Self
 
 from pydantic import BaseModel, ConfigDict, model_validator
+
 from search import Constraint, SearchState
 from search.results import Removable
 

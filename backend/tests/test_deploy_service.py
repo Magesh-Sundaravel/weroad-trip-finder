@@ -7,7 +7,7 @@ import pytest
 import yaml
 
 SERVICE = Path(__file__).resolve().parents[2] / "deploy" / "service.yaml"
-SECRET_ENV = {"ANTHROPIC_API_KEY", "LANGFUSE_SECRET_KEY"}
+SECRET_ENV = {"ANTHROPIC_API_KEY", "DATABASE_URL", "LANGFUSE_SECRET_KEY"}
 
 
 @pytest.fixture(scope="module")

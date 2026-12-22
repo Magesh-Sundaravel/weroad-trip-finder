@@ -47,7 +47,8 @@ def _read_array(path: Path, key: str) -> list[object]:
 
 def _parse[T](model: type[T], items: list[object], path: Path) -> tuple[T, ...]:
     try:
-        return tuple(TypeAdapter(list[model]).validate_python(items))
+        adapter = TypeAdapter(list[model])  # type: ignore[valid-type]
+        return tuple(adapter.validate_python(items))
     except ValidationError as exc:
         raise CatalogError(f"Invalid data in {path}: {exc}") from exc
 

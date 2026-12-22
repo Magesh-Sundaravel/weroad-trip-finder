@@ -6,6 +6,7 @@ from typing import Any
 import anthropic
 import httpx2
 import pytest
+from anthropic.types import StopReason
 
 from agent import (
     DEGRADED_MESSAGE,
@@ -380,30 +381,6 @@ def test_invalid_operation_is_a_tool_error_and_keeps_the_state(
     assert response.state == start
 
 
-@pytest.mark.parametrize(
-    "patch",
-    [
-        {"set": {"destinations": None}, "add": {"destinations": ["Vietnam"]}},
-        {"set": {"destinations": []}},
-    ],
-    ids=["null-with-add", "empty-list"],
-)
-def test_v4_set_null_or_empty_is_a_tool_error_pointing_to_clear(
-    patch: dict[str, Any],
-) -> None:
-    v4 = build_agent(
-        load_catalog(REAL_DATA), Settings(_env_file=None, prompt_version="v4")
-    )
-    start = SearchState(destinations=["Japan"], max_price=2000)
-
-    response, result = _patch_turn(v4, patch, start)
-
-    assert result["is_error"] is True
-    assert "state is unchanged" in result["content"]
-    assert 'use clear: {"clear": ["destinations"]}' in result["content"]
-    assert response.state == start
-
-
 def test_mood_levels_map_to_minimum_scores(agent: Agent) -> None:
     response, _ = _patch_turn(
         agent,
@@ -514,7 +491,7 @@ def test_valid_patch_applied_before_an_api_error_is_kept(agent: Agent) -> None:
     ],
 )
 def test_refusal_or_truncation_gives_a_degraded_response(
-    agent: Agent, blocks: tuple, stop_reason: str
+    agent: Agent, blocks: tuple, stop_reason: StopReason
 ) -> None:
     start = SearchState(destinations=["Japan"])
     client = ScriptedClient(reply(*blocks, stop_reason=stop_reason))

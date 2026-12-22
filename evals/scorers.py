@@ -1,18 +1,19 @@
 """Pure per-turn scorers for the eval runner (no LLM, no Langfuse)."""
 
 import re
+from collections.abc import Sequence
 from datetime import date
 from statistics import mean
+
+from pydantic import BaseModel
 
 from agent.tools.answer_faq import ANSWER_FAQ
 from agent.trace import ToolCallTrace
 from catalog import Catalog, SalesStatus, Trip, is_bookable
-from pydantic import BaseModel
+from evals.cases import ExpectedAlternative, ExpectedNoResults, Turn
 from search.response import AlternativeOut, SearchResponse
 from search.results import NoResults, Removable
 from search.state import SearchState
-
-from evals.cases import ExpectedAlternative, ExpectedNoResults, Turn
 
 _HIDDEN_STATUSES = {
     SalesStatus.SOLD_OUT,
@@ -302,6 +303,7 @@ def no_results_explained(
     text = message.lower()
     if expected.blocked_by == "travelers":
         n = expected.max_seats
+        assert n is not None  # always set when blocked by `travelers`
         number = rf"\b(?:{n}|{_NUMBER_WORDS[n]})\b" if n <= 20 else rf"\b{n}\b"
         near = rf"{number}.{{0,40}}(?:seat|post)|(?:seat|post).{{0,40}}{number}"
         return int(re.search(near, text) is not None)
@@ -378,7 +380,7 @@ def ungrounded_mentions(
     response: SearchResponse,
     catalog: Catalog,
     today: date,
-    tool_calls: list[ToolCallTrace] = (),
+    tool_calls: Sequence[ToolCallTrace] = (),
 ) -> list[str]:
     """List the prices and dates in the reply that the turn's data doesn't hold (rule 5).
 
@@ -441,7 +443,7 @@ def ungrounded(
     response: SearchResponse,
     catalog: Catalog,
     today: date,
-    tool_calls: list[ToolCallTrace] = (),
+    tool_calls: Sequence[ToolCallTrace] = (),
 ) -> int:
     """Count the prices and dates in the reply that the data doesn't hold (rule 5).
 

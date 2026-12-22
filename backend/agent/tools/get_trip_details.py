@@ -31,7 +31,7 @@ class TripDetails(BaseModel):
 def build(catalog: Catalog) -> Tool:
     """Build the tool; `trip_id` is an enum of the catalog's trip ids."""
     trip_ids = sorted(t.id for t in catalog.trips)
-    trip_id_enum = Literal[tuple(trip_ids)]  # type: ignore[valid-type]
+    trip_id_enum = Literal[tuple(trip_ids)]
 
     class GetTripDetailsArgs(BaseModel):
         """Get one trip's description, itinerary highlights, moods, rating and all

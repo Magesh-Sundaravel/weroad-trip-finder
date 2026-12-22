@@ -4,8 +4,9 @@ import uuid
 from datetime import date
 from typing import Any
 
-import components
 import streamlit as st
+
+import components
 from api_client import ApiClient, ApiError, SearchOut, Unavailable
 from config import get_settings
 
@@ -33,6 +34,7 @@ def page_fields() -> dict[str, Any]:
     stored = ss.get("state", {})
     picked: tuple[date, ...] = tuple(ss.get("dates", ()))
     stored_dates = (stored.get("date_from"), stored.get("date_to"))
+    dates: tuple[str | None, str | None]
     if len(picked) == 2:
         dates = (picked[0].isoformat(), picked[1].isoformat())
     elif not picked:
@@ -242,7 +244,7 @@ def main() -> None:
     with picker:
         st.date_input(
             "Departure dates",
-            value=(),
+            value=[],
             key="dates",
             format="YYYY-MM-DD",
             label_visibility="collapsed",

@@ -4,6 +4,7 @@ from datetime import date
 from typing import Any
 
 import streamlit as st
+
 from api_client import AlternativeOut, ClosestTripOut, DepartureOut, SearchOut, TripOut
 
 EFFORT = {"LOW": "Low effort", "MEDIUM": "Medium effort", "HIGH": "High effort"}

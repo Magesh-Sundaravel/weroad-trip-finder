@@ -6,6 +6,7 @@ dist/
 wheels/
 *.egg-info
 .ruff_cache/
+.mypy_cache/
 .pytest_cache/
 
 # Virtual environments
@@ -21,3 +22,4 @@ wheels/
 # Local legacy JSONL traces, no longer written (ADR-0012)
 /traces/
 evals/results/
+.neon

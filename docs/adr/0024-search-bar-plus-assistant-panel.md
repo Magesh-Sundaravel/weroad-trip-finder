@@ -1,6 +1,6 @@
 # 0024. A search bar, and the assistant in its own panel
 
-Supersedes ADR-0015.
+Supersedes ADR-0015 (removed, see git history).
 
 ## Context
 ADR-0015 put the assistant inside the search bar. The page then looked like a plain search page: nothing said an assistant was there, the conversation appeared only after the first message, and replies rarely asked anything. Reviewers saw "a search bar that understands sentences" and no real dialogue. ADR-0015 removed an earlier second mode because both modes ran the same LLM call and a click only flipped a flag, so the two inputs here must do clearly different things.

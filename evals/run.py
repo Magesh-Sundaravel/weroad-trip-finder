@@ -1,6 +1,6 @@
 """Run the golden set as a Langfuse experiment and print a verdict (ADR-0012).
 
-From the repo root: `PYTHONPATH=backend uv run --project backend python -m evals.run`.
+From the repo root: `uv run python -m evals.run`.
 Flags override the model, effort and prompt version for this run only. Exit
 codes: 0 pass, 1 a Leak, 2 an invalid run (API error or a case that didn't run).
 Nothing is written to the repo.
@@ -19,6 +19,10 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from typing import Any
 
+from langfuse import Evaluation, Langfuse
+from langfuse.api import DatasetItem, NotFoundError
+from pydantic import BaseModel
+
 from agent import (
     Agent,
     ChatRequest,
@@ -29,15 +33,12 @@ from agent import (
     run_turn,
 )
 from agent.turn import CHAT_TURN_SPAN, LLM_CALL_SPAN, DegradedReason
-from catalog import load_catalog
 from config import REPO_ROOT, Settings
-from langfuse import Evaluation, Langfuse
-from langfuse.api import DatasetItem, NotFoundError
-from observability.tracing import build_langfuse
-from pydantic import BaseModel
-
 from evals.cases import CASES_PATH, Case, load_cases
 from evals.scorers import TurnScores, aggregate, score_turn, ungrounded_mentions
+from observability.tracing import build_langfuse
+from search import match_in_memory
+from store import Store, open_store
 
 logger = logging.getLogger(__name__)
 
@@ -389,7 +390,9 @@ def _read_back(
             if o.type == "GENERATION" and o.name == LLM_CALL_SPAN and o.level != "ERROR"
         ]
         if len(spans) >= turns and len(gens) >= generations:
-            latencies = [(o.end_time - o.start_time).total_seconds() for o in spans]
+            latencies = [
+                (o.end_time - o.start_time).total_seconds() for o in spans if o.end_time
+            ]
             # Only the keys Langfuse reports separately (Anthropic's `input`
             # excludes cached tokens); summing every key could double-count
             # derived ones such as `total`.
@@ -414,14 +417,18 @@ def main(argv: Sequence[str] | None = None) -> int:
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     args = parse_args(argv)
     settings = run_settings(args)
+    with open_store(settings) as store:
+        return _run(args, settings, store)
+
+
+def _run(args: argparse.Namespace, settings: Settings, store: Store) -> int:
     cases = load_cases()
     selected = select_cases(cases, args.subset)
     lf = build_langfuse(settings)
     if lf is None:
         logger.error("Langfuse keys are missing: set LANGFUSE_PUBLIC_KEY/SECRET_KEY.")
         return 2
-    catalog = load_catalog(settings.data_dir)
-    agent = build_agent(catalog, settings)
+    agent = build_agent(store.catalog, settings, store.text_matcher)
     client = build_client(settings)
 
     sha = _git("rev-parse", "--short", "HEAD")
@@ -440,12 +447,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         "cases": f"{len(selected)}/{len(cases)}",
         "cases_hash": hashlib.sha1(CASES_PATH.read_bytes()).hexdigest()[:8],
         "trace_source": settings.trace_source,
+        "text_search": "keyword" if store.text_matcher is match_in_memory else "hybrid",
     }
     items = _sync_dataset(lf, cases)
     by_item_id = {items[c.id].id: c for c in selected}
     outcomes: dict[str, list[TurnOutcome]] = {}
 
-    async def task(*, item: DatasetItem, **_: Any) -> list[dict[str, Any]]:
+    async def task(*, item: Any, **_: Any) -> list[dict[str, Any]]:
         case = by_item_id[item.id]
         turns = await run_case(
             case, agent, client=client, today=settings.demo_today, langfuse=lf

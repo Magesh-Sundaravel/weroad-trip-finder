@@ -9,10 +9,7 @@
         "additionalProperties": false,
         "properties": {
           "text": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": "string"
           },
           "text_synonyms": {
             "items": {
@@ -26,18 +23,25 @@
                 "Albania",
                 "Argentina",
                 "Australia",
+                "Austria",
+                "Bolivia",
+                "Brazil",
                 "Bulgaria",
                 "Cabo Verde",
+                "Cambodia",
                 "Canada",
+                "Chile",
                 "China",
                 "Colombia",
                 "Costa Rica",
                 "Croatia",
+                "Cuba",
                 "Denmark",
                 "Dominican Republic",
                 "Ecuador",
                 "Egypt",
                 "France",
+                "Germany",
                 "Greece",
                 "Guatemala",
                 "Hungary",
@@ -47,6 +51,7 @@
                 "Ireland",
                 "Italy",
                 "Japan",
+                "Kenya",
                 "Korea",
                 "Kyrgyzstan",
                 "Latvia",
@@ -54,7 +59,11 @@
                 "Maldives",
                 "Mexico",
                 "Morocco",
+                "Namibia",
                 "Nepal",
+                "Netherlands",
+                "New Zealand",
+                "Panama",
                 "Peru",
                 "Philippines",
                 "Poland",
@@ -64,13 +73,16 @@
                 "Slovenia",
                 "South Africa",
                 "Spain",
+                "Sri Lanka",
                 "Sweden",
                 "Switzerland",
                 "Tanzania",
                 "Thailand",
                 "Tunisia",
                 "Turkey",
+                "United Kingdom",
                 "United States",
+                "Uruguay",
                 "Uzbekistan",
                 "Vietnam"
               ],
@@ -118,17 +130,11 @@
           },
           "date_from": {
             "format": "date",
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": "string"
           },
           "date_to": {
             "format": "date",
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": "string"
           },
           "date_mode": {
             "enum": [
@@ -138,76 +144,44 @@
             "type": "string"
           },
           "min_days": {
-            "type": [
-              "integer",
-              "null"
-            ]
+            "type": "integer"
           },
           "max_days": {
-            "type": [
-              "integer",
-              "null"
-            ]
+            "type": "integer"
           },
           "min_price": {
-            "type": [
-              "integer",
-              "null"
-            ]
+            "type": "integer"
           },
           "max_price": {
-            "type": [
-              "integer",
-              "null"
-            ]
+            "type": "integer"
           },
           "travelers": {
-            "type": [
-              "integer",
-              "null"
-            ]
+            "type": "integer"
           },
           "age": {
-            "type": [
-              "integer",
-              "null"
-            ]
+            "type": "integer"
           },
           "max_physical": {
             "enum": [
               "LOW",
               "MEDIUM",
-              "HIGH",
-              null
+              "HIGH"
             ],
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": "string"
           },
           "confirmed_only": {
-            "type": [
-              "boolean",
-              "null"
-            ]
+            "type": "boolean"
           },
           "private_room": {
-            "type": [
-              "boolean",
-              "null"
-            ]
+            "type": "boolean"
           },
           "sort": {
             "enum": [
               "price",
               "date",
-              "rating",
-              null
+              "rating"
             ],
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": "string"
           },
           "moods": {
             "additionalProperties": false,
@@ -253,7 +227,7 @@
           }
         },
         "type": "object",
-        "description": "Fields to replace. A list replaces the whole list; null or [] unsets the field."
+        "description": "Fields to replace with a value. A list replaces the whole list. Never null or []: to unset a field use clear."
       },
       "add": {
         "additionalProperties": false,
@@ -277,18 +251,25 @@
                 "Albania",
                 "Argentina",
                 "Australia",
+                "Austria",
+                "Bolivia",
+                "Brazil",
                 "Bulgaria",
                 "Cabo Verde",
+                "Cambodia",
                 "Canada",
+                "Chile",
                 "China",
                 "Colombia",
                 "Costa Rica",
                 "Croatia",
+                "Cuba",
                 "Denmark",
                 "Dominican Republic",
                 "Ecuador",
                 "Egypt",
                 "France",
+                "Germany",
                 "Greece",
                 "Guatemala",
                 "Hungary",
@@ -298,6 +279,7 @@
                 "Ireland",
                 "Italy",
                 "Japan",
+                "Kenya",
                 "Korea",
                 "Kyrgyzstan",
                 "Latvia",
@@ -305,7 +287,11 @@
                 "Maldives",
                 "Mexico",
                 "Morocco",
+                "Namibia",
                 "Nepal",
+                "Netherlands",
+                "New Zealand",
+                "Panama",
                 "Peru",
                 "Philippines",
                 "Poland",
@@ -315,13 +301,16 @@
                 "Slovenia",
                 "South Africa",
                 "Spain",
+                "Sri Lanka",
                 "Sweden",
                 "Switzerland",
                 "Tanzania",
                 "Thailand",
                 "Tunisia",
                 "Turkey",
+                "United Kingdom",
                 "United States",
+                "Uruguay",
                 "Uzbekistan",
                 "Vietnam"
               ],
@@ -386,18 +375,25 @@
                 "Albania",
                 "Argentina",
                 "Australia",
+                "Austria",
+                "Bolivia",
+                "Brazil",
                 "Bulgaria",
                 "Cabo Verde",
+                "Cambodia",
                 "Canada",
+                "Chile",
                 "China",
                 "Colombia",
                 "Costa Rica",
                 "Croatia",
+                "Cuba",
                 "Denmark",
                 "Dominican Republic",
                 "Ecuador",
                 "Egypt",
                 "France",
+                "Germany",
                 "Greece",
                 "Guatemala",
                 "Hungary",
@@ -407,6 +403,7 @@
                 "Ireland",
                 "Italy",
                 "Japan",
+                "Kenya",
                 "Korea",
                 "Kyrgyzstan",
                 "Latvia",
@@ -414,7 +411,11 @@
                 "Maldives",
                 "Mexico",
                 "Morocco",
+                "Namibia",
                 "Nepal",
+                "Netherlands",
+                "New Zealand",
+                "Panama",
                 "Peru",
                 "Philippines",
                 "Poland",
@@ -424,13 +425,16 @@
                 "Slovenia",
                 "South Africa",
                 "Spain",
+                "Sri Lanka",
                 "Sweden",
                 "Switzerland",
                 "Tanzania",
                 "Thailand",
                 "Tunisia",
                 "Turkey",
+                "United Kingdom",
                 "United States",
+                "Uruguay",
                 "Uzbekistan",
                 "Vietnam"
               ],
@@ -474,7 +478,7 @@
         "description": "Values to remove from list fields; each must be set."
       },
       "clear": {
-        "description": "Fields to reset to unset.",
+        "description": "The only way to unset a field: names of fields to reset.",
         "items": {
           "enum": [
             "age",

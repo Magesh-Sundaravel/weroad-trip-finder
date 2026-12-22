@@ -4,7 +4,7 @@ With these prices Langfuse computes the cost of every generation, so cost never
 shows $0. Idempotent: a model Langfuse already manages is left alone, and a
 project definition that already exists is not duplicated. Run by hand:
 
-    PYTHONPATH=backend uv run --project backend python -m observability.prices
+    uv run python -m observability.prices
 """
 
 import logging
@@ -137,11 +137,12 @@ def main() -> None:
     """Ensure the model prices in the Langfuse project from Settings."""
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     settings = get_settings()
-    if not langfuse_keys_set(settings):
+    secret = settings.langfuse_secret_key
+    if secret is None or not langfuse_keys_set(settings):
         raise SystemExit("Set LANGFUSE_PUBLIC_KEY and LANGFUSE_SECRET_KEY first.")
     client = Langfuse(
         public_key=settings.langfuse_public_key,
-        secret_key=settings.langfuse_secret_key.get_secret_value(),
+        secret_key=secret.get_secret_value(),
         base_url=settings.langfuse_base_url,
         tracing_enabled=False,
     )

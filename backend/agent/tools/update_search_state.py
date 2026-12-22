@@ -6,7 +6,6 @@ strict-schema limits. The schema still lists the enums; code re-validates.
 
 from collections.abc import Iterable
 from datetime import date
-from functools import partial
 from typing import Any, Literal
 
 from pydantic import (
@@ -27,47 +26,40 @@ from catalog import Catalog, PhysicalRating
 from search import DateMode, SearchState, Sort, search
 
 REJECTED = "Patch rejected; the state is unchanged. "
-SET_CLEAR_ONLY = (
+SET_DESCRIPTION = (
     "Fields to replace with a value. A list replaces the whole list. "
     "Never null or []: to unset a field use clear."
 )
-SET_NULL_UNSETS = (
-    "Fields to replace. A list replaces the whole list; null or [] unsets the field."
-)
-CLEAR_ONLY = "The only way to unset a field: names of fields to reset."
-CLEAR_ALSO = "Fields to reset to unset."
+CLEAR_DESCRIPTION = "The only way to unset a field: names of fields to reset."
 
 
 def _literal(values: Iterable[Any]) -> Any:
-    return Literal[tuple(values)]  # type: ignore[valid-type]
+    return Literal[tuple(values)]
 
 
-def _build_args_model(
-    catalog: Catalog, clear_only: bool, unoffered: bool = False
-) -> type[BaseModel]:
+def _build_args_model(catalog: Catalog) -> type[BaseModel]:
     """Build the Patch args model, with enums from the catalog.
 
-    `clear_only` (prompt v4+) drops null from the `set` schema: `clear` is
-    the only way to unset a field. Otherwise null in `set` unsets it.
-    `unoffered` (prompt v10+) adds the places with no trips to the destination
-    enum (ADR-0020).
+    The `set` schema doesn't offer null: `clear` is the only way to unset a
+    field (ADR-0014). Places with no trips are valid destinations (ADR-0020).
     """
 
     def optional(type_: Any) -> Any:
-        return type_ | SkipJsonSchema[None] if clear_only else type_ | None
+        return type_ | SkipJsonSchema[None]
 
-    destination_names = vocab.destinations(catalog)
-    if unoffered:
-        destination_names = sorted([*destination_names, *vocab.unoffered_places()])
+    destination_names = sorted(
+        [*vocab.destinations(catalog), *vocab.unoffered_places()]
+    )
     destination_list = list[_literal(destination_names)]
     continent_list = list[_literal(vocab.continents(catalog))]
     travel_type_list = list[_literal(vocab.travel_types(catalog))]
 
     levels = _literal(vocab.MOOD_LEVELS)
+    mood_fields: dict[str, Any] = {
+        mood: (levels, None) for mood in vocab.moods(catalog)
+    }
     moods_model = create_model(
-        "Moods",
-        __config__=ConfigDict(extra="forbid"),
-        **{mood: (levels, None) for mood in vocab.moods(catalog)},
+        "Moods", __config__=ConfigDict(extra="forbid"), **mood_fields
     )
 
     class SetFields(BaseModel):
@@ -122,7 +114,7 @@ def _build_args_model(
 
         set: SetFields = Field(
             default_factory=SetFields,
-            description=SET_CLEAR_ONLY if clear_only else SET_NULL_UNSETS,
+            description=SET_DESCRIPTION,
         )
         add: ListFields = Field(
             default_factory=ListFields, description="Values to add to list fields."
@@ -133,7 +125,7 @@ def _build_args_model(
         )
         clear: list[_literal(sorted(SetFields.model_fields))] = Field(
             default_factory=list,
-            description=CLEAR_ONLY if clear_only else CLEAR_ALSO,
+            description=CLEAR_DESCRIPTION,
         )
 
     return UpdateSearchStateArgs
@@ -155,21 +147,11 @@ def _describe_errors(exc: ValidationError) -> str:
     )
 
 
-def _check_still_list(op: str, field: str, value: Any) -> None:
-    """Reject add/remove on a list field that `set` replaced with a non-list."""
-    if not isinstance(value, list):
-        raise ValueError(
-            f"{op}.{field}: set.{field} made it {value!r}, not a list. "
-            f"Set {field} to a list, or don't set it in the same Patch."
-        )
-
-
 def apply_patch(
     state: SearchState,
     patch: Any,
     catalog: Catalog,
     today: date,
-    clear_only: bool = False,
 ) -> SearchState:
     """Merge a validated Patch into `state` and re-validate the whole result.
 
@@ -178,8 +160,6 @@ def apply_patch(
         patch: The validated args of the tool call.
         catalog: The catalog whose values are valid.
         today: Demo today; a date window may not end before it.
-        clear_only: Reject null, [] and {} in `set` (prompt v4+); otherwise
-            they unset the field.
 
     Returns:
         The new state.
@@ -191,7 +171,7 @@ def apply_patch(
     # Only the fields the model sent.
     set_values = patch.set.model_dump(mode="json", exclude_unset=True)
     empty = [f for f, v in set_values.items() if v is None or v in ([], {})]
-    if clear_only and empty:
+    if empty:
         raise ValueError(
             "; ".join(
                 f"set.{f} is {'null' if set_values[f] is None else 'empty'}; "
@@ -209,12 +189,8 @@ def apply_patch(
             for mood, level in set_values["moods"].items()
         }
     for field, items in add_values.items():
-        if not clear_only:
-            _check_still_list("add", field, merged[field])
         merged[field] = merged[field] + [v for v in items if v not in merged[field]]
     for field, items in remove_values.items():
-        if not clear_only:
-            _check_still_list("remove", field, merged[field])
         missing = [str(v) for v in items if v not in merged[field]]
         if missing:
             raise ValueError(
@@ -245,27 +221,28 @@ def apply_patch(
     return new
 
 
-def run(ctx: TurnContext, patch: Any, clear_only: bool = False) -> ToolOutcome:
+def run(ctx: TurnContext, patch: Any) -> ToolOutcome:
     """Apply the Patch; on success search the new state, else keep the state."""
     try:
-        ctx.state = apply_patch(
-            ctx.state, patch, ctx.catalog, ctx.today, clear_only=clear_only
-        )
+        ctx.state = apply_patch(ctx.state, patch, ctx.catalog, ctx.today)
     except ValueError as exc:
         return ToolOutcome(f"{REJECTED}{exc}", is_error=True)
-    result = summarize(search(ctx.state, ctx.catalog, ctx.today))
+    found = search(
+        ctx.state,
+        ctx.catalog,
+        ctx.today,
+        text_scores=ctx.text_matcher(ctx.state),
+    )
+    result = summarize(found)
     return ToolOutcome(StateUpdated(state=ctx.state, results=result).model_dump_json())
 
 
-def build(catalog: Catalog, clear_only: bool = False, unoffered: bool = False) -> Tool:
-    """Build the tool; non-strict (ADR-0009).
-
-    `clear_only`: see ADR-0014; `unoffered`: see ADR-0020.
-    """
+def build(catalog: Catalog) -> Tool:
+    """Build the tool; non-strict (ADR-0009)."""
     return Tool(
         name="update_search_state",
-        args_model=_build_args_model(catalog, clear_only, unoffered),
-        handler=partial(run, clear_only=clear_only),
+        args_model=_build_args_model(catalog),
+        handler=run,
         strict=False,
         invalid_prefix=REJECTED,
     )

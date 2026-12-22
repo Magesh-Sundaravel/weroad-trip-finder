@@ -5,7 +5,7 @@ paths:
 
 # Frontend (Streamlit)
 
-Streamlit app: search page with a keyword search bar, and the assistant in a sidebar panel (ADR-0024). Functional over polished. Runs in the backend uv environment.
+Streamlit app: search page with a keyword search bar, and the assistant in a sidebar panel (ADR-0024). Functional over polished. Uses the repo's one uv environment (`pyproject.toml` at the root).
 
 ## Layout
 - `frontend/app.py` — entry point and page layout

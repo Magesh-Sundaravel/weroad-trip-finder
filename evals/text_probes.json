@@ -1,5 +1,5 @@
 {
-  "notes": "Paraphrase probes for the keyword text search. Each probe is a query as the agent would send it (text + text_synonyms). `expected` lists trips whose data clearly matches the concept, checked by reading trips.json; `quote` is verbatim from `field` (verified by evals/text_search_report.py). `synonym` is a word a reasonable synonym list could contain that appears in a field search reads; null means no reasonable synonym would catch it. `excluded` lists trips that looked related but were left out, with the reason. Trips with no bookable departure are dropped from recall by the report.",
+  "notes": "Paraphrase probes for the keyword text search. Each probe is a query as the agent would send it (text + text_synonyms). `expected` lists trips whose data clearly matches the concept, checked by reading trips.json; `quote` is verbatim from `field` (checked against the data). `synonym` is a word a reasonable synonym list could contain that appears in a field search reads; null means no reasonable synonym would catch it. `excluded` lists trips that looked related but were left out, with the reason. Trips with no bookable departure are dropped from recall by the report.",
   "probes": [
     {
       "id": "underwater",

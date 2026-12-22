@@ -9,23 +9,31 @@ ENV UV_PYTHON_DOWNLOADS=never \
     UV_LINK_MODE=copy \
     UV_COMPILE_BYTECODE=1
 
-WORKDIR /app/backend
+WORKDIR /app
 
 # Dependencies first (cached layer); no dev group, no frontend group.
-COPY backend/pyproject.toml backend/uv.lock backend/.python-version ./
+COPY pyproject.toml uv.lock .python-version ./
 RUN uv sync --frozen --no-dev --no-group frontend --no-install-project
+
+
+# The embedding model is baked in, so a start needs no download.
+COPY backend/store/embedder.py /tmp/embedder.py
+RUN PYTHONPATH=/tmp .venv/bin/python -c "from embedder import Embedder; Embedder('/app/models')"
 
 
 FROM python:3.12-slim-bookworm
 
 ENV PYTHONUNBUFFERED=1 \
-    PATH="/app/backend/.venv/bin:$PATH"
+    PATH="/app/.venv/bin:$PATH" \
+    EMBEDDING_CACHE_DIR=/app/models \
+    HF_HUB_OFFLINE=1
 
 WORKDIR /app/backend
 
 RUN useradd --system --no-create-home --uid 10001 app
 
-COPY --from=builder /app/backend/.venv /app/backend/.venv
+COPY --from=builder /app/.venv /app/.venv
+COPY --from=builder --chown=app /app/models /app/models
 COPY backend/ ./
 COPY data/ /app/data/
 

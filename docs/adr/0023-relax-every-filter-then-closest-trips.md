@@ -1,6 +1,6 @@
 # 0023. Relax every filter, then show the closest trips
 
-Supersedes ADR-0016. Amends ADR-0004 (its candidate list and order are back; when no single relaxation works there is now a second step).
+Supersedes ADR-0016 (removed, see git history). Amends ADR-0004 (its candidate list and order are back; when no single relaxation works there is now a second step).
 
 ## Context
 ADR-0016 relaxed only dates and destination, because options such as "change travel types" had confused people. The cost was larger than it looked: a search blocked by budget, trip length, text, travel type or continent showed "No exact match" and no trips. "A cheap trip in Asia" (`max_price` 500) was one of them. Reviewers of the project named this as an unmet requirement. Even with alternatives, their trips stayed hidden until the user clicked a button.

@@ -1,4 +1,5 @@
 from datetime import date, timedelta
+from typing import Any
 
 import pytest
 
@@ -426,7 +427,7 @@ def test_score_turn_checks_order_only_in_sort_cases(base_trip: Trip) -> None:
 
 def test_score_turn_scores_tools_unless_the_turn_skips_them(base_trip: Trip) -> None:
     response, catalog = _setup(base_trip, _dep("x"))
-    kwargs = {
+    kwargs: dict[str, Any] = {
         "response": response,
         "message": "",
         "tool_calls": [_call("update_search_state", [])],
@@ -612,7 +613,9 @@ def test_alternatives_exact_compares_dropped_kept_and_trips(base_trip: Trip) -> 
     ],
     ids=["both-absent", "travelers", "suggest", "wrong-cause", "unexpected", "missing"],
 )
-def test_no_results_match(expected: dict | None, actual: object, score: int) -> None:
+def test_no_results_match(
+    expected: dict | None, actual: NoResults | None, score: int
+) -> None:
     exp = None if expected is None else ExpectedNoResults.model_validate(expected)
     assert no_results_match(exp, actual) == score
 

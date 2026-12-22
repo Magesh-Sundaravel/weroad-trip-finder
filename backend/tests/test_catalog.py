@@ -199,9 +199,11 @@ def test_lookups_by_trip_id_and_departure_id(tmp_path: Path) -> None:
         _write(tmp_path, [_trip(1, same_day), _trip(2, [_departure("2-1")])])
     )
 
-    assert catalog.get_trip(2).id == 2
+    trip = catalog.get_trip(2)
+    departure = catalog.get_departure("1-2")
+    assert trip is not None and trip.id == 2
     assert catalog.get_departure("1-1") is not catalog.get_departure("1-2")
-    assert catalog.get_departure("1-2").id == "1-2"
+    assert departure is not None and departure.id == "1-2"
 
 
 def test_unknown_lookup_returns_none(tmp_path: Path) -> None:

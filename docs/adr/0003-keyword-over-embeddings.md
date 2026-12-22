@@ -1,5 +1,7 @@
 # 0003. Keyword matching over embeddings
 
+Replaced by ADR-0025 (hybrid search in Postgres) as the main text search. The rules here still apply to the in-memory fallback.
+
 ## Context
 Free text ("cooking class") must match trips with no activity tag. The corpus is 50 trips (title, short description, description, itinerary highlights).
 

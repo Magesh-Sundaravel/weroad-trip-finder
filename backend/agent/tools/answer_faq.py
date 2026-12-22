@@ -32,7 +32,7 @@ def build(catalog: Catalog) -> Tool:
     """Build the tool; `destination` is an enum of the catalog's destinations."""
     destinations = vocab.destinations(catalog)
     canonical = {d.casefold(): d for d in destinations}
-    destination_enum = Literal[tuple(destinations)]  # type: ignore[valid-type]
+    destination_enum = Literal[tuple(destinations)]
 
     def _canonical_case(value: Any) -> Any:
         return (

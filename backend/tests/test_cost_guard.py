@@ -1,5 +1,6 @@
 from collections.abc import Iterator
 from datetime import UTC, datetime
+from typing import Any
 
 import pytest
 from anthropic.types import Usage
@@ -21,7 +22,7 @@ def client() -> Iterator[TestClient]:
     app.dependency_overrides.clear()
 
 
-def _setup(**limits: object) -> tuple[ScriptedClient, CostGuard]:
+def _setup(**limits: Any) -> tuple[ScriptedClient, CostGuard]:
     """A fake LLM that answers every turn, and a guard with the given limits."""
     fake = ScriptedClient(*[reply(text("ok")) for _ in range(10)])
     guard = CostGuard(Settings(_env_file=None, **limits))

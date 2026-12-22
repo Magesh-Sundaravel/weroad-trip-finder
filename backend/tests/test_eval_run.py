@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import pytest
 
 from agent import Agent, build_agent
-from agent.turn import LLM_CALL_SPAN
+from agent.turn import LLM_CALL_SPAN, DegradedReason
 from catalog import load_catalog
 from config import Settings
 from evals.cases import Case, load_cases
@@ -139,7 +139,7 @@ def test_an_unknown_subset_token_is_an_error() -> None:
         select_cases(load_cases(), ["faq", "nope"])
 
 
-def _outcome(leaks: int = 0, reason: str | None = None) -> TurnOutcome:
+def _outcome(leaks: int = 0, reason: DegradedReason | None = None) -> TurnOutcome:
     scores = TurnScores(
         state_exact=1,
         state_field_accuracy=1,

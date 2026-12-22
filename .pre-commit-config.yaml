@@ -13,10 +13,17 @@ repos:
         args: [--maxkb=3000]
   - repo: local
     hooks:
+      - id: mypy
+        name: mypy
+        # The whole project, in the uv env: mypy needs the installed packages' types.
+        entry: uv run mypy
+        language: system
+        pass_filenames: false
+        files: (\.py|^pyproject\.toml|^uv\.lock)$
       - id: pytest
         name: pytest
         # exit 5 = no tests collected (allowed until the first tests exist)
-        entry: bash -c 'cd backend && uv run pytest -q; rc=$?; [ $rc -eq 0 ] || [ $rc -eq 5 ]'
+        entry: bash -c 'uv run pytest -q; rc=$?; [ $rc -eq 0 ] || [ $rc -eq 5 ]'
         language: system
         pass_filenames: false
         always_run: true

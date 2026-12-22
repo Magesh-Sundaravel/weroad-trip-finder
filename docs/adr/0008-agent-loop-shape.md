@@ -21,4 +21,4 @@ ADR-0009 supersedes "The schema is strict" for `update_search_state`: it is sent
 
 ADR-0011 removes `search_trips`: an empty Patch to `update_search_state` searches the current state.
 
-ADR-0015 amends "Page filter changes call a no-LLM `POST /search`": a new query typed in the bar also goes to `/chat`.
+ADR-0024 keeps this: the search bar and page filters call `/search`; only the assistant panel calls `/chat`.

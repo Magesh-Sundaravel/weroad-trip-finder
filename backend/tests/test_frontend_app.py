@@ -3,6 +3,7 @@ from typing import Any
 
 import pytest
 from streamlit.testing.v1 import AppTest
+from streamlit.testing.v1.element_tree import Element
 
 from api_client import (
     AlternativeOut,
@@ -206,7 +207,7 @@ def test_the_assistant_greets_first_and_an_example_starts_the_conversation(
 
     assert [message for _, _, message in stub.chat_calls] == [example.label]
     assert messages(app) == [example.label, "Sure."]
-    assert not [b for b in app.button if b.key.startswith("example")]
+    assert not [b for b in app.button if (b.key or "").startswith("example")]
 
 
 def test_the_bar_searches_keywords_without_the_llm(
@@ -509,6 +510,7 @@ def test_trips_tab_tile_shows_decision_facts_and_a_see_trip_link(
     assert "Next: 3 Nov 2026 - 11 Nov 2026 · 8 seats left" in text
     assert "From  \n**€1650**" in text
     [link] = trips_tab.get("link_button")
+    assert isinstance(link, Element)
     assert (link.label, link.proto.url) == (
         "See trip",
         "https://www.weroad.com/destinations/japan-classic",
@@ -638,7 +640,7 @@ def test_zero_results_say_so_and_show_no_remove_buttons(
     text = shown(app)
     assert "No exact match" in text
     assert not [b for b in app.button if b.key == "refine"]
-    assert not [b for b in app.button if b.key.startswith("suggestion")]
+    assert not [b for b in app.button if (b.key or "").startswith("suggestion")]
     assert not stub.chat_calls
 
 
@@ -659,7 +661,7 @@ def test_alternatives_are_blue_buttons_with_the_first_one_shown(
 
     filtered_search(app)
 
-    assert [b.label for b in app.button if b.key.startswith("alternative")] == [
+    assert [b.label for b in app.button if (b.key or "").startswith("alternative")] == [
         "● :blue[Keep Japan, change dates]",
         ":blue[Keep dates, change budget]",
     ]

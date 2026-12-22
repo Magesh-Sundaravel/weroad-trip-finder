@@ -48,6 +48,7 @@ def test_langfuse_settings_read_from_env(monkeypatch: pytest.MonkeyPatch) -> Non
     monkeypatch.setenv("LANGFUSE_BASE_URL", "https://us.cloud.langfuse.com")
     settings = get_settings()
     assert settings.langfuse_public_key == "pk-lf-test"
+    assert settings.langfuse_secret_key is not None
     assert settings.langfuse_secret_key.get_secret_value() == "sk-lf-test"
     assert settings.langfuse_base_url == "https://us.cloud.langfuse.com"
 

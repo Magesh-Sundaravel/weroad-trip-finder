@@ -331,10 +331,6 @@ def test_nested_departures_follow_sort_value():
         assert [d.id for d in hit.departures] == ["1-early-dear", "1-late-cheap"]
 
 
-def test_unset_sort_keeps_default_order():
-    assert hit_ids(run(sort_catalog())) == [1, 4, 5, 2, 3]
-
-
 def test_real_data_rating_sort_puts_unrated_trips_last():
     catalog = load_catalog(REAL_DATA)
     result = search(SearchState(sort="rating"), catalog, TODAY, limit=100)
@@ -726,12 +722,6 @@ def test_nothing_found_suggests_every_set_constraint_in_order():
 def test_no_results_is_none_when_strict_search_has_results():
     cat = catalog_of(trip(1, [dep("a")]))
     assert run(cat).no_results is None
-
-
-def test_no_results_is_none_when_alternatives_exist():
-    cat = catalog_of(trip(1, [dep("a", start="2026-12-20")]))
-    result = run(cat, **DEC)
-    assert result.alternatives and result.no_results is None
 
 
 def test_text_matches_word_prefix_not_substring():

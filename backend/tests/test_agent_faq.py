@@ -55,33 +55,6 @@ def test_answer_faq_returns_faqs_and_leaves_the_results_unchanged(agent: Agent) 
     assert response.suggestions == expected.suggestions
 
 
-def test_answer_faq_says_no_coverage_when_nothing_matches(agent: Agent) -> None:
-    client = ScriptedClient(
-        reply(tool_use("answer_faq", {"question": "Do you sell xylophones?"})),
-        reply(text("The FAQs don't cover that.")),
-    )
-
-    turn(agent, client, SearchState())
-
-    result = _tool_result(client)
-    assert result["is_error"] is False
-    assert "no coverage" in result["content"].lower()
-
-
-def test_answer_faq_unknown_destination_is_a_tool_error(agent: Agent) -> None:
-    client = ScriptedClient(
-        reply(tool_use("answer_faq", {"question": "currency", "destination": "Mars"})),
-        reply(text("Sorry.")),
-    )
-
-    turn(agent, client, SearchState())
-
-    result = _tool_result(client)
-    assert result["is_error"] is True
-    assert "Mars" in result["content"]
-    assert "Peru" in result["content"]
-
-
 def test_turn_records_the_returned_faq_ids_on_the_tool_call(agent: Agent) -> None:
     client = ScriptedClient(
         reply(

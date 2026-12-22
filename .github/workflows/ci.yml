@@ -8,9 +8,18 @@ on:
 jobs:
   backend:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: backend
+    services:
+      db:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_PASSWORD: local
+          POSTGRES_DB: trips_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -h localhost -U postgres"
+          --health-interval 2s --health-timeout 3s --health-retries 20
+    env:
+      TEST_DATABASE_URL: postgresql://postgres:local@localhost:5432/trips_test
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.4.2
@@ -19,5 +28,6 @@ jobs:
       - run: uv sync --locked
       - run: uv run ruff check .
       - run: uv run ruff format --check .
+      - run: uv run mypy
       # Exit code 5 = no tests collected (allowed until the first tests exist).
       - run: uv run pytest -q || [ $? -eq 5 ]

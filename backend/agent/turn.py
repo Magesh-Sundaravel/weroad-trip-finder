@@ -1,11 +1,12 @@
 """One chat turn: the tool-calling loop and the response built by code (ADR-0008)."""
 
+import asyncio
 import logging
 import time
 import uuid
 from dataclasses import dataclass
 from datetime import date
-from typing import Any, Literal
+from typing import Any, Literal, cast
 
 import anthropic
 from anthropic.types import Message
@@ -26,7 +27,7 @@ from agent.tools import Tool, build_tools, run_tool
 from agent.trace import LLMCallTrace, ToolCallTrace
 from catalog import Catalog
 from config import Settings
-from search import SearchState, search
+from search import SearchState, TextMatcher, match_in_memory, search
 from search.response import SearchResponse, build_response
 
 logger = logging.getLogger(__name__)
@@ -120,6 +121,7 @@ class Agent:
         system_prompt: The rendered, byte-stable system prompt.
         tools: The tool definitions sent with every request.
         handlers: The tools by name, to validate and run the model's calls.
+        text_matcher: Finds the trips matching a state's text (ADR-0025).
     """
 
     catalog: Catalog
@@ -127,17 +129,23 @@ class Agent:
     system_prompt: str
     tools: list[dict[str, Any]]
     handlers: dict[str, Tool]
+    text_matcher: TextMatcher = match_in_memory
 
 
-def build_agent(catalog: Catalog, settings: Settings) -> Agent:
+def build_agent(
+    catalog: Catalog,
+    settings: Settings,
+    text_matcher: TextMatcher = match_in_memory,
+) -> Agent:
     """Render the prompt and tool definitions once, for the process."""
-    handlers = build_tools(catalog, settings.prompt_version)
+    handlers = build_tools(catalog)
     return Agent(
         catalog=catalog,
         settings=settings,
         system_prompt=render_system_prompt(catalog, settings.prompt_version),
         tools=[t.param for t in handlers.values()],
         handlers=handlers,
+        text_matcher=text_matcher,
     )
 
 
@@ -202,9 +210,15 @@ async def run_turn(
     """
     llm_calls: list[LLMCallTrace] = []
     tool_calls: list[ToolCallTrace] = []
-    ctx = TurnContext(state=request.state, catalog=agent.catalog, today=today)
-    messages = _history(request.history) + [
-        _user_message(request.message, request.state, today)
+    ctx = TurnContext(
+        state=request.state,
+        catalog=agent.catalog,
+        today=today,
+        text_matcher=agent.text_matcher,
+    )
+    messages: list[Any] = [
+        *_history(request.history),
+        _user_message(request.message, request.state, today),
     ]
     reason: DegradedReason | None = None
     turn_span = start(langfuse, name=CHAT_TURN_SPAN, as_type="span")
@@ -237,7 +251,7 @@ async def run_turn(
         finish(generation, **generation_fields(llm_calls[-1]))
         if msg.stop_reason in _DEGRADED_STOP_REASONS:
             # Checked before tools run: a truncated tool call must not run.
-            reason = msg.stop_reason
+            reason = cast(DegradedReason, msg.stop_reason)
             break
         messages.append(msg.to_param())
         calls = [b for b in msg.content if b.type == "tool_use"]
@@ -247,7 +261,10 @@ async def run_turn(
         for call in calls:
             tool_started = time.perf_counter()
             tool_span = start(turn_span, name=call.name, as_type="tool")
-            outcome = run_tool(agent.handlers, ctx, call.name, call.input)
+            # In a thread: a search may query Postgres and embed the text.
+            outcome = await asyncio.to_thread(
+                run_tool, agent.handlers, ctx, call.name, call.input
+            )
             tool_calls.append(
                 ToolCallTrace(
                     name=call.name,
@@ -273,7 +290,10 @@ async def run_turn(
 
     if reason is not None:
         logger.warning("degraded turn: %s", reason)
-    final = build_response(ctx.state, search(ctx.state, agent.catalog, today))
+    scores = await asyncio.to_thread(agent.text_matcher, ctx.state)
+    final = build_response(
+        ctx.state, search(ctx.state, agent.catalog, today, text_scores=scores)
+    )
     response = ChatResponse(
         **dict(final),
         message=DEGRADED_MESSAGE if reason else _text(msg),

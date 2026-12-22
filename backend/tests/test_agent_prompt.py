@@ -1,12 +1,15 @@
 import json
+import re
 
 import pytest
 
 from agent import build_agent
-from agent.prompt import render_system_prompt
+from agent.context import TurnContext
+from agent.tools import build_tools
 from catalog import Catalog, load_catalog
 from catalog.continents import NEARBY_BY_UNOFFERED_PLACE
 from config import Settings
+from search import SearchState
 from tests.test_search import REAL_DATA
 
 
@@ -38,7 +41,7 @@ def test_tool_enums_are_the_sorted_catalog_values(catalog: Catalog) -> None:
     raw = _raw_trips()
     props = _patch_tool(catalog)["input_schema"]["properties"]["set"]["properties"]
 
-    # From prompt v10, places with no trips are valid destinations too.
+    # Places with no trips are valid destinations too (ADR-0020).
     assert props["destinations"]["items"]["enum"] == sorted(
         {t["destination"] for t in raw} | set(NEARBY_BY_UNOFFERED_PLACE)
     )
@@ -61,7 +64,7 @@ def test_prompt_lists_destinations_with_their_alias_labels(catalog: Catalog) -> 
 
 
 def test_prompt_maps_latin_america_to_its_destinations(catalog: Catalog) -> None:
-    prompt = render_system_prompt(catalog, "v2")
+    prompt = build_agent(catalog, Settings(_env_file=None)).system_prompt
 
     assert (
         "- Latin America → destinations Argentina, Colombia, Costa Rica, "
@@ -71,25 +74,6 @@ def test_prompt_maps_latin_america_to_its_destinations(catalog: Catalog) -> None
 
 def test_default_prompt_version_is_v14() -> None:
     assert Settings(_env_file=None).prompt_version == "v14"
-
-
-def test_v4_prompt_makes_clear_the_only_unset_and_v3_does_not_say_so(
-    catalog: Catalog,
-) -> None:
-    v4 = render_system_prompt(catalog, "v4")
-
-    assert "is the only way to unset a field" in v4
-    assert "never takes null" in v4
-    assert "ONE Patch" in v4
-    assert "only way to unset" not in render_system_prompt(catalog, "v3")
-
-
-def test_recorded_v1_prompt_still_renders_without_regions(catalog: Catalog) -> None:
-    prompt = render_system_prompt(catalog, "v1")
-
-    assert "- Indonesia (Bali)" in prompt
-    assert "$" not in prompt
-    assert "Latin America" not in prompt
 
 
 def test_prompt_lists_destinations_before_mood_levels(catalog: Catalog) -> None:
@@ -162,77 +146,47 @@ def test_prompt_says_when_to_get_trip_details(catalog: Catalog) -> None:
     assert "`get_trip_details`" in prompt
 
 
-def test_v7_prompt_is_v4_plus_seats_close_synonyms_and_length_rules(
+@pytest.mark.parametrize(
+    "rule",
+    [
+        "is the only way to unset a field",
+        "never takes null",
+        "ONE Patch",
+        'quote `no_results.max_seats` as "N seats"',
+        "never broader or related concepts",
+        "sets `max_days` only, not `min_days`",
+        "never move the start to Demo today",
+        "Places with no trips",
+        "Brazil",
+        "Never put such a place in `text`",
+        "`closest` (only when no single change is enough)",
+        "both must come from the same departure",
+        "name only its first trip",
+        "always search first",
+        "ONE short, concrete question",
+        "is not a trip request: call only `answer_faq`",
+    ],
+)
+def test_prompt_keeps_the_rules_the_evals_led_to(catalog: Catalog, rule: str) -> None:
+    prompt = build_agent(catalog, Settings(_env_file=None)).system_prompt
+
+    assert rule in prompt
+
+
+def test_every_patch_the_prompt_shows_is_valid_against_the_real_tool(
     catalog: Catalog,
 ) -> None:
-    v7 = render_system_prompt(catalog, "v7")
+    settings = Settings(_env_file=None)
+    prompt = build_agent(catalog, settings).system_prompt
+    patches = re.findall(r"→ `(\{.*?\})`", prompt)
+    tool = build_tools(catalog)["update_search_state"]
 
-    assert 'quote `no_results.max_seats` as "N seats"' in v7
-    assert "never broader or related concepts" in v7
-    assert "sets `max_days` only, not `min_days`" in v7
-    assert "is the only way to unset a field" in v7
-    assert "$" not in v7
-
-
-def test_v8_prompt_limits_empty_results_to_dates_then_destination(
-    catalog: Catalog,
-) -> None:
-    v8 = render_system_prompt(catalog, "v8")
-
-    assert "drop the dates, then drop the destination" in v8
-    assert "still no trips even without the dates" in v8
-    assert "$" not in v8
-
-
-def test_v9_prompt_keeps_a_month_named_alone_whole(catalog: Catalog) -> None:
-    v8 = render_system_prompt(catalog, "v8")
-    v9 = render_system_prompt(catalog, "v9")
-
-    assert "never move the start to Demo today" in v9
-    assert "never move the start to Demo today" not in v8
-    assert "$" not in v9
-
-
-def test_v10_prompt_lists_places_with_no_trips_and_forbids_text_for_them(
-    catalog: Catalog,
-) -> None:
-    v9 = render_system_prompt(catalog, "v9")
-    v10 = render_system_prompt(catalog, "v10")
-
-    assert "Places with no trips" in v10
-    assert "Brazil" in v10 and "Brazil" not in v9
-    assert "Never put such a place in `text`" in v10
-    assert "$" not in v10
-
-
-def test_v11_prompt_explains_alternatives_and_closest_trips(catalog: Catalog) -> None:
-    v11 = render_system_prompt(catalog, "v11")
-
-    assert "`closest` (only when no single change is enough)" in v11
-    assert "drop the dates, then drop the destination" not in v11
-    assert "$" not in v11
-
-
-def test_v12_prompt_ties_each_price_to_its_own_departure(catalog: Catalog) -> None:
-    v12 = render_system_prompt(catalog, "v12")
-
-    assert "both must come from the same departure" in v12
-    assert "name only its first trip" in v12
-    assert "$" not in v12
-
-
-def test_v13_prompt_searches_first_then_asks_one_question(catalog: Catalog) -> None:
-    v13 = render_system_prompt(catalog, "v13")
-
-    assert "Always search first" in v13
-    assert "ONE short, concrete question" in v13
-    assert "$" not in v13
-
-
-def test_v14_prompt_sends_questions_to_the_faqs_not_to_search(
-    catalog: Catalog,
-) -> None:
-    v14 = render_system_prompt(catalog, "v14")
-
-    assert "is not a trip request: call only `answer_faq`" in v14
-    assert "$" not in v14
+    assert len(patches) >= 8
+    for patch in patches:
+        ctx = TurnContext(
+            state=SearchState(destinations=["Japan", "Vietnam"]),
+            catalog=catalog,
+            today=settings.demo_today,
+        )
+        outcome = tool.run(ctx, json.loads(patch))
+        assert not outcome.is_error, outcome.content
