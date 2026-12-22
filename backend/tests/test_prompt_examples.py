@@ -86,6 +86,7 @@ def test_zero_result_example_really_has_the_destination_alternative(
 
     assert results["total_trips"] == 0
     assert [a["label"] for a in results["alternatives"]] == [
+        "Keep Spain, change budget",
         "Keep under €300, change destination",
     ]
 

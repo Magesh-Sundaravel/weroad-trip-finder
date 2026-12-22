@@ -236,6 +236,7 @@ def summarize(
             "trip_order",
             "faq_match",
             "tool_match",
+            "question_match",
         ):
             value = getattr(agg, name)
             lines.append(

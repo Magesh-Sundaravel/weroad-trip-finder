@@ -37,6 +37,8 @@ class TripSummary(BaseModel):
     Attributes:
         price_from: Lowest price of ALL the trip's matching bookable
             departures, not only the ones listed.
+        price_from_dates: Start and end of the departure at that price, so the
+            reply never pairs it with another date (rule 5).
     """
 
     id: int
@@ -44,6 +46,7 @@ class TripSummary(BaseModel):
     destination: str
     days: int
     price_from: int
+    price_from_dates: str
     departures: list[DepartureSummary]
 
 
@@ -56,6 +59,13 @@ class AlternativeSummary(BaseModel):
     trips: list[TripSummary]
 
 
+class ClosestTripSummary(BaseModel):
+    """A closest trip as the model sees it."""
+
+    missed: list[Constraint]
+    trip: TripSummary
+
+
 class ResultsSummary(BaseModel):
     """Trimmed search results for a tool result (keeps input tokens small).
 
@@ -64,23 +74,27 @@ class ResultsSummary(BaseModel):
         total_departures: Matching bookable departures before the cut.
         trips: Up to 10 trips.
         alternatives: Labelled alternatives; empty unless strict search is empty.
-        no_results: The cause when nothing at all was found.
+        closest: Closest trips; empty unless there are no trips or alternatives.
+        no_results: The cause when nothing at all was found or the group is too big.
     """
 
     total_trips: int
     total_departures: int
     trips: list[TripSummary]
     alternatives: list[AlternativeSummary]
+    closest: list[ClosestTripSummary]
     no_results: NoResults | None
 
 
 def _trip(hit: TripHit) -> TripSummary:
+    cheapest = min(hit.departures, key=lambda d: (d.price_eur, d.start_date))
     return TripSummary(
         id=hit.trip.id,
         title=hit.trip.title,
         destination=hit.trip.destination,
         days=hit.trip.number_of_days,
-        price_from=min(d.price_eur for d in hit.departures),
+        price_from=cheapest.price_eur,
+        price_from_dates=f"{cheapest.start_date} to {cheapest.end_date}",
         departures=[
             DepartureSummary.from_departure(d)
             for d in hit.departures[:MAX_DEPARTURES_PER_TRIP]
@@ -109,6 +123,10 @@ def summarize(result: SearchResult) -> ResultsSummary:
                 trips=[_trip(h) for h in a.hits],
             )
             for a in result.alternatives
+        ],
+        closest=[
+            ClosestTripSummary(missed=list(c.missed), trip=_trip(c.hit))
+            for c in result.closest
         ],
         no_results=result.no_results,
     )

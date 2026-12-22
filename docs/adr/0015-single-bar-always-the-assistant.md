@@ -1,5 +1,7 @@
 # 0015. One bar, always the assistant
 
+Superseded by ADR-0024 (a keyword search bar, and the assistant in its own panel).
+
 ## Context
 An earlier design sent a new bar text through the LLM, but kept a second mode behind **Refine with AI**: in normal mode the bar was a replacement query (it cleared `text`), in assistant mode a refinement message. Both ran the same LLM call. Typing "I only have 19-24 October" in normal mode wiped "cooking class" instead of adding to it (rule 4), and the button was redundant once the bar already used the LLM.
 

@@ -393,11 +393,113 @@ def test_dates_alternative_ranks_by_distance_both_sides_nearest_departure_first(
     assert alt_dep_ids(alt)[2] == ["near-before", "far-after"]
 
 
-def test_only_dates_and_destination_are_offered_as_alternatives():
-    cat = catalog_of(trip(1, [dep("a", priceEur=900)]), trip(2, [], destination="Peru"))
-    assert run(cat, max_price=500).alternatives == ()
-    assert run(cat, min_days=20).alternatives == ()
-    assert run(cat, text="zzz").alternatives == ()
+@pytest.mark.parametrize(
+    ("state", "relaxed"),
+    [
+        ({"max_price": 500}, "budget"),
+        ({"min_days": 20}, "duration"),
+        ({"text": "zzz"}, "text"),
+        ({"travel_types": ["Safari"]}, "travel_types"),
+        ({"continents": ["Asia"]}, "continent"),
+    ],
+)
+def test_every_filter_is_relaxed_when_it_alone_blocks_the_search(state, relaxed):
+    cat = catalog_of(
+        trip(1, [dep("a", priceEur=900)]),
+        trip(2, [], travelTypes=["Safari"], continent="Asia"),
+    )
+    [alt] = run(cat, **state).alternatives
+    assert alt.relaxed == relaxed
+    assert alt_trip_ids(alt) == [1]
+
+
+COOKING_ITALY_DEC = {
+    "text": "cooking",
+    "destinations": ["Italy"],
+    "max_price": 500,
+    **DEC,
+}
+
+
+def test_closest_trips_miss_the_fewest_filters_and_say_which():
+    cat = catalog_of(
+        # misses dates, budget and text
+        trip(1, [dep("a", start="2026-12-20", priceEur=900)]),
+        # misses dates and budget
+        trip(2, [dep("b", start="2027-03-20", priceEur=900)], title="Cooking"),
+    )
+    result = run(cat, **COOKING_ITALY_DEC)
+
+    assert result.alternatives == () and result.no_results is None
+    assert [c.hit.trip.id for c in result.closest] == [2, 1]
+    assert result.closest[0].missed == ("dates", "budget")
+    assert result.closest[0].label == "Doesn't match: dates, budget"
+    assert result.closest[1].missed == ("dates", "budget", "text")
+
+
+def test_closest_trips_prefer_the_asked_place_then_the_nearest_dates():
+    state = {"destinations": ["Italy"], "max_price": 500, **DEC}
+    cat = catalog_of(
+        trip(
+            1,
+            [dep("a", start="2026-12-12", priceEur=400)],
+            destination="Spain",
+        ),
+        trip(2, [dep("b", start="2027-02-01", priceEur=900)]),
+        trip(3, [dep("c", start="2026-12-20", priceEur=900)]),
+    )
+    result = run(cat, **state)
+    assert [c.hit.trip.id for c in result.closest] == [3, 2, 1]
+
+
+def test_closest_trips_show_only_the_departures_that_miss_the_same_filters():
+    cat = catalog_of(
+        trip(
+            1,
+            [
+                dep("two", start="2026-12-20", priceEur=400),
+                dep("three", start="2026-12-20", priceEur=900),
+                dep("two-far", start="2027-01-20", priceEur=400),
+            ],
+            destination="Spain",
+        ),
+        trip(2, []),
+    )
+    [close] = run(cat, destinations=["Italy"], max_price=500, **DEC).closest
+    assert close.missed == ("dates", "destination")
+    assert [d.id for d in close.hit.departures] == ["two", "two-far"]
+
+
+def test_closest_trips_are_at_most_three_and_never_relax_the_hard_filters():
+    cat = catalog_of(
+        trip(1, [dep("sold", salesStatus="SOLD_OUT")]),
+        trip(2, [dep("past", start="2026-10-01")]),
+        trip(3, [dep("small", seatsLeft=2)]),
+        trip(4, [dep("old", ageBand="45-55")]),
+        trip(5, [dep("hard")], physicalRating="HIGH"),
+        *(trip(i, [dep(f"ok{i}")]) for i in range(6, 11)),
+    )
+    result = run(
+        cat, travelers=4, age=30, max_physical="LOW", max_price=500, text="zzz", **DEC
+    )
+    assert [c.hit.trip.id for c in result.closest] == [6, 7, 8]
+
+
+def test_no_closest_trips_when_there_are_results_or_alternatives():
+    cat = catalog_of(trip(1, [dep("a")]))
+    assert run(cat).closest == ()
+    result = run(cat, max_price=500)
+    assert result.alternatives and result.closest == ()
+
+
+def test_a_group_too_big_for_the_match_still_gets_trips_with_enough_seats():
+    cat = catalog_of(
+        trip(1, [dep("a", start="2026-12-02", seatsLeft=2), dep("b", seatsLeft=6)])
+    )
+    result = run(cat, travelers=4, **DEC)
+    assert result.no_results.blocked_by == "travelers"
+    assert result.no_results.max_seats == 2
+    assert alt_dep_ids(result.alternatives[0]) == [["b"]]
 
 
 def test_each_alternative_drops_exactly_one_constraint():
@@ -408,9 +510,9 @@ def test_each_alternative_drops_exactly_one_constraint():
         trip(4, [dep("d", start="2026-12-05", priceEur=400)], destination="Spain"),
     )
     result = run(cat, max_price=500, destinations=["Italy"], **DEC)
-    dates, destination = result.alternatives
+    dates, budget = result.alternatives
     assert alt_dep_ids(dates) == [["a"]]  # price and destination kept
-    assert alt_dep_ids(destination) == [["d"]]  # price and dates kept
+    assert alt_dep_ids(budget) == [["c"]]  # dates and destination kept
 
 
 def test_alternatives_never_show_hidden_past_or_oversized_departures():
@@ -504,7 +606,7 @@ def test_destination_alternative_keeps_continent_of_dropped_destinations():
 def test_destination_relaxation_skipped_when_continent_filter_contradicts():
     cat = catalog_of(trip(1, [dep("a")]), trip(2, [], continent="Asia"))
     result = run(cat, destinations=["Italy"], continents=["Asia"])
-    assert result.alternatives == ()
+    assert [a.relaxed for a in result.alternatives] == ["continent"]
 
 
 def test_non_distance_alternatives_use_sort_then_default_order():

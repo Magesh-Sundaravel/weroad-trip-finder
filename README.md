@@ -6,9 +6,9 @@ A conversational search assistant for WeRoad's trip search page. It starts from 
 
 ## What it looks like
 
-A user types "I want a trip in Asia", then refines it: "I want the one with a cooking class", then "I have only January". Each message updates the same search state, so the earlier filters stay applied and the user never repeats them.
+A user tells the assistant "I want to go somewhere warm". It picks destinations, shows the trips and asks when they want to travel. They answer "in January", then "under €1000". Each message updates the same search, so earlier choices stay applied and the user never repeats them. The search bar next to it is a plain keyword search.
 
-![Demo: a search for a trip in Asia, refined with a cooking class and then January, with the earlier filters kept](docs/images/demo.gif)
+![The search page: the assistant panel on the left has picked warm destinations and asks when to travel; the matching trips are on the right](docs/images/assistant-panel.png)
 
 ## Links
 
@@ -31,8 +31,8 @@ These are enforced in code (filters, validators, tests), never only in the promp
 1. **Only bookable departures are shown.**
    - Shown: `salesStatus` not in {`SOLD_OUT`, `NOT_AVAILABLE`, `WAITING_LIST`} and `seatsLeft > 0`.
    - Never shown: `SOLD_OUT`, `NOT_AVAILABLE`, `WAITING_LIST`, or departures starting before **Demo today**.
-2. **Zero results is never a dead end.** If strict search returns nothing, one constraint at a time is relaxed (never chained), only dates then destination (ADR-0016; a place with no trips counts as a destination, ADR-0020), by dropping it and ranking by distance to it. Up to 2 labelled alternatives ("Keep X, change Y") are returned; if none, the user is told and advised which filter to remove. Rule 1 is never relaxed.
-3. **Start from the current search state.** Text, dates and filters from the search page are the initial state; the user never repeats them. Every message typed in the bar goes to the LLM, which updates the state (text, destination, dates) instead of using it as raw text (ADR-0015).
+2. **Zero results is never a dead end.** If strict search returns nothing, one constraint at a time is relaxed by dropping it and ranking by distance to it, and up to 2 labelled alternatives ("Keep X, change Y") are shown. If no single change is enough, the page shows up to 3 closest trips, each saying which filters it doesn't match (ADR-0023). Rule 1 is never relaxed.
+3. **Start from the current search state.** Text, dates and filters from the search page are the initial state; the user never repeats them. Every message to the assistant goes to the LLM, which updates the state (text, destination, dates) instead of using it as raw text; the search bar is a plain keyword search (ADR-0024).
 4. **Refinements accumulate.** Dates carry a `date_mode`: `fit` (the whole departure inside the window, default for exact days) or `start` (only the start date, for vague dates). State is explicit and structured (`SearchState`), not hidden in chat history.
 5. **Never invent trips, prices, dates or availability.** The LLM interprets and explains; tools retrieve and filter.
 
@@ -52,35 +52,39 @@ The 8 decisions that shaped the project are summarised in [docs/DECISIONS.md](do
 
 ## Evidence
 
-The golden set has 42 cases (74 turns), run as a Langfuse experiment with code scorers only ([docs/evals.md](docs/evals.md)). Latest run, `claude-haiku-5-5-v10-697782b-20261209T002304Z` (ADR-0020):
+The golden set has 52 cases (87 turns), run as a Langfuse experiment with code scorers only ([docs/evals.md](docs/evals.md)). Latest run, `claude-haiku-5-5-v14-dfb2ffc-20261222T114527Z` (ADR-0024):
 
 | Measure | Result |
 | --- | --- |
 | `trip_recall` | 1.00 |
 | `alternatives_exact` | 1.00 |
-| `state_exact` | 0.97 (72 of 74 turns) |
-| `tool_match` | 0.99 |
+| `state_exact` | 1.00 (87 of 87 turns) |
+| `tool_match` | 1.00 |
+| `question_match` (asks when vague, stops when specific) | 1.00 (10 of 10 turns; 24 of 25 when the cases with wording the prompt doesn't quote were replayed five times) |
 | Leaks (unbookable departure shown) | 0 |
 | Trip violations | 0 |
-| Latency per turn | p50 3.4 s, p95 5.3 s |
-| Cost per turn | $0.00051 (target $0.001, met) |
+| Latency per turn | p50 3.8 s, p95 6.1 s |
+| Cost per turn | $0.00058 (target $0.001, met) |
 
 ### Haiku 5.5 vs Sonnet 5.5
 
-Same 42 cases, same prompt: Haiku matched Sonnet on search state and was better on trip recall and order, at about 1/16 of the cost per turn ($0.00051 vs $0.00828). **Decision: keep Haiku.** Full comparison table and latency analysis: [docs/evals.md](docs/evals.md#haiku-55-vs-sonnet-55); decision: [ADR-0006](docs/adr/0006-default-model.md).
+Same 42 cases, same prompt (v10, before ADR-0023): Haiku matched Sonnet on search state and was better on trip recall and order, at about 1/16 of the cost per turn ($0.00051 vs $0.00828). **Decision: keep Haiku.** Full comparison table and latency analysis: [docs/evals.md](docs/evals.md#haiku-55-vs-sonnet-55); decision: [ADR-0006](docs/adr/0006-default-model.md).
 
 ## Known limitations
 
+- When no FAQ covers a question, the reply says so but sometimes still links an unrelated FAQ (2 of 5 replays of a weather question, ADR-0024).
+- On a phone the assistant panel starts closed, behind the » button (ADR-0024).
+- A reply can pair a real price with the wrong departure date; `ungrounded` checks prices and dates separately, so it misses this. Giving the model the dates of the lowest price reduces it, and the trip cards always come from the data (ADR-0023).
 - Reply text is checked by code only (`ungrounded`, `no_results_explained`); nothing scores clarity, language, or whether the reply keeps the system prompt private (ADR-0021). Search and filtering don't depend on the reply, so a weak reply can't show an unbookable or invented trip.
 - Prompt weaknesses kept on purpose and visible in the evals: "not too pricey" can map to €1,000 instead of €500 (ADR-0019), and the model sometimes answers "other dates" from the three departures in its summary without calling `get_trip_details` (ADR-0020).
-- Only 15 hand-listed places with no trips (Brazil, Chile, Germany, ...) get a relaxation button; any other unknown place falls back to free text with no button (ADR-0020).
+- Only 15 hand-listed places with no trips (Brazil, Chile, Germany, ...) get trips from the same region when nothing matches; any other unknown place is searched as free text, so the trips offered instead are unrelated to it (ADR-0020, ADR-0023).
 
 ## Repository layout
 
 | Path | Contents |
 | --- | --- |
 | `backend/` | Python 3.12, FastAPI, Pydantic (uv project): search, agent, FAQ, API |
-| `frontend/` | Streamlit app: one-column search page; the bar is the assistant input. Talks to the backend over HTTP |
+| `frontend/` | Streamlit app: search page with a keyword bar, and the assistant in a sidebar panel. Talks to the backend over HTTP |
 | `evals/` | Multi-turn conversations with expected state/results, the runner; run results live in Langfuse |
 | `docs/` | ADRs (`docs/adr/`), deploy guide, design notes, trade-offs |
 | `data/` | Read-only source data (`trips.json`, `faqs.json`) |

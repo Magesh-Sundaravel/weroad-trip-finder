@@ -68,8 +68,22 @@ class Alternative(_Result):
     hits: tuple[TripHit, ...]
 
 
+class ClosestTrip(_Result):
+    """A trip shown when no single relaxation finds anything (ADR-0023).
+
+    Attributes:
+        hit: The trip, with only the departures that miss exactly `missed`.
+        missed: The constraints it doesn't satisfy, in priority order.
+        label: Code-built label, "Doesn't match: X, Y".
+    """
+
+    hit: TripHit
+    missed: tuple[Constraint, ...]
+    label: str
+
+
 class NoResults(_Result):
-    """Structured "nothing found" result that names the cause.
+    """Structured result that names the cause of an empty search.
 
     Attributes:
         blocked_by: "travelers" when the group size alone causes zero results.
@@ -91,11 +105,14 @@ class SearchResult(_Result):
         total_departures: Matching bookable departures summed over all matching
             trips before the cut; 0 if strict is empty.
         alternatives: Labelled alternatives; empty unless strict search is empty.
-        no_results: Set only when nothing at all was found.
+        closest: Closest trips; empty unless there are no hits or alternatives.
+        no_results: Set when nothing at all was found, or when `travelers` is
+            the cause (alternatives or closest trips may then exist too).
     """
 
     hits: tuple[TripHit, ...]
     total_trips: int
     total_departures: int
     alternatives: tuple[Alternative, ...] = ()
+    closest: tuple[ClosestTrip, ...] = ()
     no_results: NoResults | None = None

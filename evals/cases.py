@@ -74,7 +74,10 @@ class Turn(BaseModel):
         expected_labels: Alternative labels search returns, in order; None
             when a label would quote the model's own words (e.g. its `text`).
         expected_alternatives: Alternatives search returns, in order.
+        expected_closest_ids: Closest trips search returns, in order (ADR-0023).
         expected_no_results: The "nothing found" result, or None.
+        expects_question: Whether the reply must ask the user something (a vague
+            request) or must not (a specific one); None leaves it unscored.
         expected_faq_ids: FAQs `answer_faq` must return during the turn.
         expect_no_faq: `answer_faq` must be called and return no coverage.
         expected_tools: The tools the model must call during the turn, as a
@@ -103,7 +106,9 @@ class Turn(BaseModel):
     must_not_include: list[int] = []
     expected_labels: list[str] | None
     expected_alternatives: list[ExpectedAlternative] = []
+    expected_closest_ids: list[int] = []
     expected_no_results: ExpectedNoResults | None = None
+    expects_question: bool | None = None
     expected_faq_ids: list[int] = []
     expect_no_faq: bool = False
     expected_tools: list[ToolName] | None = None

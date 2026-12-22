@@ -18,8 +18,8 @@ Enforce in code (filters, validators, tests), never only in the prompt.
    - `salesStatus` is not in {`SOLD_OUT`, `NOT_AVAILABLE`, `WAITING_LIST`} **and** `seatsLeft > 0`.
 
    Never show those three statuses (even if `seatsLeft > 0`) or departures starting before **Demo today**. Filter in the search layer, before anything reaches the LLM or UI.
-2. **Zero results is never a dead end.** If strict search returns nothing, relax one constraint at a time (never chained), only dates then destination (ADR-0016; a place with no trips counts as a destination, ADR-0020), by dropping it and ranking by distance to it. Return up to 2 labelled alternatives ("Keep X, change Y"); if none, say so and suggest which filter to remove. Never relax rule 1.
-3. **Start from the current search state.** Text, dates and filters from the search page are the initial state; the user never repeats them. Every message typed in the bar goes to the LLM, which updates the state (text, destination, dates) instead of using it as raw text (ADR-0015).
+2. **Zero results is never a dead end.** If strict search returns nothing, relax one constraint at a time by dropping it and ranking by distance to it, and return up to 2 labelled alternatives ("Keep X, change Y"). If no single change is enough, show up to 3 closest trips, each saying which filters it doesn't match (ADR-0023). Only if the remaining filters exclude everything, say so and suggest which filter to remove. Never relax rule 1.
+3. **Start from the current search state.** Text, dates and filters from the search page are the initial state; the user never repeats them. Every message to the assistant goes to the LLM, which updates the state (text, destination, dates) instead of using it as raw text; the search bar is a plain keyword search (ADR-0024).
 4. **Refinements accumulate.** "Only trips with a cooking class" then "I only have 19–24 October" → both apply. Dates carry a `date_mode`: `fit` (the whole departure inside the window, default for exact days) or `start` (only the start date, for vague dates). State is explicit and structured (`SearchState`), not hidden in chat history.
 5. **Never invent trips, prices, dates or availability.** Everything shown comes from the data. The LLM interprets intent and explains; tools retrieve and filter.
 
@@ -28,7 +28,7 @@ Enforce in code (filters, validators, tests), never only in the prompt.
 **The LLM updates state, code executes search.** The model outputs a structured `SearchState` diff via tool calls; the search module is pure, deterministic and unit-testable.
 
 - `backend/` — search, agent, FAQ, API. Details in `.claude/rules/backend.md`.
-- `frontend/` — Streamlit app: one-column search page whose bar is the assistant input. Talks to the backend only through the API. Details in `.claude/rules/frontend.md`.
+- `frontend/` — Streamlit app: search page with a keyword bar, and the assistant in a sidebar panel (ADR-0024). Talks to the backend only through the API. Details in `.claude/rules/frontend.md`.
 - `evals/` — repo root: multi-turn conversations with expected search state / results, the runner (`evals/run.py`). Run results live in Langfuse, not the repo (ADR-0012). Details in `.claude/rules/evals.md` and `docs/evals.md`.
 - `deploy/` + `compose.yaml` — Cloud Run service definition (ADR-0013) and local Docker compose (backend + frontend).
 - Python conventions: `.claude/rules/python.md`.

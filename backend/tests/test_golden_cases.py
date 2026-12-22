@@ -75,7 +75,7 @@ def test_golden_set_has_the_agreed_size_and_shape():
     zero = [c.id for c in CASES if any(t.expected_trip_ids == [] for t in c.turns)]
     categories = Counter(c.category for c in CASES)
 
-    assert 30 <= len(CASES) <= 45
+    assert 30 <= len(CASES) <= 55
     assert len(multi_turn) >= 8, multi_turn
     assert len(zero) >= 8, zero
     assert set(categories) == {
@@ -168,7 +168,11 @@ def test_zero_results_cases_end_in_alternatives_or_a_named_cause():
         if case.category == "zero-results":
             last = case.turns[-1]
             assert last.expected_trip_ids == [], case.id
-            assert last.expected_alternatives or last.expected_no_results, case.id
+            assert (
+                last.expected_alternatives
+                or last.expected_closest_ids
+                or last.expected_no_results
+            ), case.id
 
 
 def test_faq_turns_keep_the_page_state_and_expect_faqs():
@@ -211,6 +215,7 @@ def test_turn_expectations_match_search(catalog, case, index, turn):
         ]
         want = [(a.relaxed, a.kept, a.trip_ids) for a in turn.expected_alternatives]
         assert got == want
+        assert [c.hit.trip.id for c in result.closest] == turn.expected_closest_ids
         nr = result.no_results
         want_nr = turn.expected_no_results
         assert (nr is None) == (want_nr is None)
@@ -229,6 +234,7 @@ def test_no_turn_shows_a_departure_that_breaks_rule_1(catalog, case, index, turn
     """A global Leak check on every turn's expected search, results and Alternatives."""
     result = search(turn.expected_state, catalog, TODAY)
     hits = list(result.hits) + [h for a in result.alternatives for h in a.hits]
+    hits += [c.hit for c in result.closest]
     travelers = turn.expected_state.travelers or 1
 
     for hit in hits:

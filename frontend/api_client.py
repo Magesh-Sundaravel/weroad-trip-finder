@@ -59,6 +59,15 @@ class AlternativeOut(BaseModel):
     results: list[TripOut]
 
 
+class ClosestTripOut(BaseModel):
+    """A closest trip and which filters it doesn't match."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    label: str
+    trip: TripOut
+
+
 class NoResultsOut(BaseModel):
     """Why nothing was found: the filters the user could remove."""
 
@@ -76,6 +85,7 @@ class SearchOut(BaseModel):
         total_trips: Matching trips before the cut.
         total_departures: Matching bookable departures before the cut.
         alternatives: Labelled options when strict search found nothing.
+        closest: Closest trips when no single change finds anything.
         no_results: The removable filters when nothing at all was found.
         suggestions: Clickable follow-ups.
     """
@@ -87,6 +97,7 @@ class SearchOut(BaseModel):
     total_trips: int
     total_departures: int
     alternatives: list[AlternativeOut] = []
+    closest: list[ClosestTripOut] = []
     no_results: NoResultsOut | None = None
     suggestions: list[str] = []
 

@@ -6,7 +6,7 @@ from statistics import mean
 
 from agent.tools.answer_faq import ANSWER_FAQ
 from agent.trace import ToolCallTrace
-from catalog import Catalog, SalesStatus, is_bookable
+from catalog import Catalog, SalesStatus, Trip, is_bookable
 from pydantic import BaseModel
 from search.response import AlternativeOut, SearchResponse
 from search.results import NoResults, Removable
@@ -349,6 +349,30 @@ def _mentions(message: str) -> tuple[list[int], list[tuple[int, int]]]:
     return prices, days
 
 
+def question_match(message: str, expected: bool | None) -> int | None:
+    """Score 1 when the reply asks a question exactly when it should (ADR-0024).
+
+    Code only: a reply asks something when it holds a "?".
+
+    Args:
+        message: The model's reply.
+        expected: Whether a question is expected, or None.
+
+    Returns:
+        1 or 0; None when the turn expects neither.
+    """
+    return None if expected is None else int(("?" in message) == expected)
+
+
+def _shown_trips(response: SearchResponse) -> list[Trip]:
+    """Every trip the response shows: results, Alternatives and closest trips."""
+    return [
+        *response.results,
+        *(t for a in response.alternatives for t in a.results),
+        *(c.trip for c in response.closest),
+    ]
+
+
 def ungrounded_mentions(
     message: str,
     response: SearchResponse,
@@ -379,9 +403,7 @@ def ungrounded_mentions(
         The prices ("€1909") and dates ("12-03" as month-day) mentioned that
         aren't in the data.
     """
-    shown = {t.id for t in response.results} | {
-        t.id for a in response.alternatives for t in a.results
-    }
+    shown = {t.id for t in _shown_trips(response)}
     departures = [
         d
         for trip_id in shown
@@ -467,7 +489,7 @@ def leaks(response: SearchResponse, catalog: Catalog, today: date) -> int:
     Returns:
         The number of Leaks; it must be 0.
     """
-    trips = response.results + [t for a in response.alternatives for t in a.results]
+    trips = _shown_trips(response)
     travelers = response.state.travelers
     return sum(
         _is_leak(d.id, catalog, today, travelers) or not is_bookable(d, today)
@@ -503,6 +525,8 @@ class TurnScores(BaseModel):
         no_results_explained: 0/1 for turns with `expected_no_results`: the
             reply names the seat limit or a filter to remove; else None; mean
             over a run.
+        question_match: 0/1 for turns with `expects_question`: the reply asks
+            something or not, as expected; else None; mean over a run.
         leaks: Leak count per turn; sum over a run.
         ungrounded: Prices and dates in the reply not in the data, per turn;
             sum over a run.
@@ -519,6 +543,7 @@ class TurnScores(BaseModel):
     no_results_explained: float | None = None
     faq_match: float | None = None
     tool_match: float | None = None
+    question_match: float | None = None
     leaks: int
     ungrounded: int
 
@@ -579,7 +604,10 @@ def score_turn(
         alternatives_exact=(
             None
             if judged
-            else alternatives_exact(turn.expected_alternatives, response.alternatives)
+            else int(
+                alternatives_exact(turn.expected_alternatives, response.alternatives)
+                and turn.expected_closest_ids == [c.trip.id for c in response.closest]
+            )
         ),
         no_results_match=(
             None
@@ -593,6 +621,7 @@ def score_turn(
             if turn.wanted_tools is None
             else tool_match(turn.wanted_tools, tool_calls)
         ),
+        question_match=question_match(message, turn.expects_question),
         leaks=leaks(response, catalog, today),
         ungrounded=ungrounded(message, response, catalog, today, tool_calls),
     )
@@ -625,6 +654,7 @@ def aggregate(turns: list[TurnScores]) -> TurnScores:
         no_results_explained=_mean([t.no_results_explained for t in turns]),
         faq_match=_mean([t.faq_match for t in turns]),
         tool_match=_mean([t.tool_match for t in turns]),
+        question_match=_mean([t.question_match for t in turns]),
         leaks=sum(t.leaks for t in turns),
         ungrounded=sum(t.ungrounded for t in turns),
     )

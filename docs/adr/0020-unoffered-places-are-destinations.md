@@ -1,6 +1,6 @@
 # 0020. A place with no trips is a destination, so it gets a relaxation button
 
-Amends ADR-0016 (still only dates, then destination are relaxed).
+Amends ADR-0016, since superseded by ADR-0023; the decision here still applies.
 
 ## Context
 A user typed "brazil". Brazil has no trips, so `update_search_state` rejected it as an unknown destination and the model fell back to free `text`. With no dates and no destination set, nothing could be relaxed under ADR-0016: no Alternative, no button. The reply offered "I can remove that search term", which the page could not act on. Rule 2 (zero results is never a dead end) held in words, not on the page.

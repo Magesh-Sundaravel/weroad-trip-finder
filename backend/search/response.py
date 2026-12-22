@@ -21,6 +21,20 @@ class AlternativeOut(BaseModel):
     results: list[Trip]
 
 
+class ClosestTripOut(BaseModel):
+    """A closest trip as returned by the API.
+
+    Attributes:
+        missed: The constraints the trip doesn't satisfy.
+        label: Code-built label, "Doesn't match: X, Y".
+        trip: The trip with only the departures that miss exactly `missed`.
+    """
+
+    missed: list[Constraint]
+    label: str
+    trip: Trip
+
+
 class SearchResponse(BaseModel):
     """Search results built by code from a state.
 
@@ -30,7 +44,8 @@ class SearchResponse(BaseModel):
         total_trips: Matching trips before the cut.
         total_departures: Matching bookable departures before the cut.
         alternatives: Labelled alternatives; empty unless strict search is empty.
-        no_results: Set only when nothing at all was found.
+        closest: Closest trips; empty unless there are no results or alternatives.
+        no_results: Set when nothing at all was found or `travelers` is the cause.
         suggestions: Clickable follow-ups built from alternatives and removable
             filters; empty when strict search has results.
     """
@@ -40,6 +55,7 @@ class SearchResponse(BaseModel):
     total_trips: int
     total_departures: int
     alternatives: list[AlternativeOut]
+    closest: list[ClosestTripOut]
     no_results: NoResults | None
     suggestions: list[str]
 
@@ -79,6 +95,10 @@ def build_response(state: SearchState, result: SearchResult) -> SearchResponse:
                 results=[_trip_out(h) for h in a.hits],
             )
             for a in result.alternatives
+        ],
+        closest=[
+            ClosestTripOut(missed=list(c.missed), label=c.label, trip=_trip_out(c.hit))
+            for c in result.closest
         ],
         no_results=result.no_results,
         suggestions=suggestions,

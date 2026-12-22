@@ -6,20 +6,21 @@
 
 These are the 8 decisions that shaped it. Each one has a full write-up in [`docs/adr/`](https://github.com/Magesh-Sundaravel/weroad-trip-finder/tree/main/docs/adr) (the ADR number is in brackets).
 
-## 1. The AI changes the search, code runs the search (ADR-0008, 0015)
+## 1. The AI changes the search, code runs the search (ADR-0008, 0024)
 - **Decision:** The AI only edits a structured "search state" (text, destination, dates, filters). Plain code runs the search and builds the answer. The AI's own text is only the chat message.
 - **Why:** The AI should understand what people mean, but it should never decide what is bookable or write trip data. This also makes search easy to test.
 - **Rejected:** Server-side chat sessions (more infrastructure, no user accounts to tie them to) and letting the AI write the whole response (it could invent trips).
+- **What I changed:** The assistant used to live inside the search bar, where nobody could see it. It now has its own panel, greets the user, shows trips first and then asks one question at a time until the request is specific.
 
 ## 2. "Bookable" is enforced in code, not in the prompt (ADR-0002)
 - **Decision:** A trip is shown only if it has seats left, is not sold out, not unavailable, not on a waiting list, and has not started yet. This filter runs before anything reaches the AI or the screen.
 - **Why:** A waiting-list place is not a seat. A prompt can be ignored or tricked; a filter cannot.
 - **Rejected:** Showing waiting-list trips with a label. It looked friendly but sent users to dead ends.
 
-## 3. Zero results is never a dead end (ADR-0004, 0016, 0020)
-- **Decision:** If a search finds nothing, the app drops one condition at a time (first the dates, then the destination) and shows the nearest trips as a button like "Keep these dates, change destination". Searching for a place with no trips (say Brazil) offers trips nearby.
-- **Why:** The user should choose which condition to give up. Dropping several at once hides what caused the empty result.
-- **Rejected:** Relaxing everything together, and relaxing budget, duration and text too. In testing, those options confused people.
+## 3. Zero results is never a dead end (ADR-0004, 0020, 0023)
+- **Decision:** If a search finds nothing, the app drops one condition at a time and shows the nearest trips straight away, labelled like "Keep Asia, change budget". If no single change is enough, it shows the closest trips and says what each one doesn't match. Searching for a place with no trips (say Brazil) offers trips nearby.
+- **Why:** The user should always see trips, and choose which condition to give up.
+- **What I changed:** I first relaxed only dates and destination, because more options had confused people. That left searches such as "a cheap trip in Asia" with an empty page, so I reversed it.
 
 ## 4. Keyword search, not embeddings (ADR-0003)
 - **Decision:** Match words in the trip title, description and itinerary. The AI adds synonyms ("cooking" also searches "cook", "food").

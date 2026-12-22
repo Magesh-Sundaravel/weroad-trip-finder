@@ -736,17 +736,36 @@
             "min_days": 8
           },
           "expected_trip_ids": [],
-          "expected_labels": [],
-          "expected_alternatives": [],
-          "expected_no_results": {
-            "blocked_by": null,
-            "max_seats": null,
-            "suggest_remove": [
-              "budget",
-              "duration",
-              "continent"
-            ]
-          },
+          "expected_labels": [
+            "Keep at least 8 days, Europe, change budget",
+            "Keep under €400, Europe, change duration"
+          ],
+          "expected_alternatives": [
+            {
+              "relaxed": "budget",
+              "kept": [
+                "duration",
+                "continent"
+              ],
+              "trip_ids": [
+                10,
+                9,
+                25
+              ]
+            },
+            {
+              "relaxed": "duration",
+              "kept": [
+                "budget",
+                "continent"
+              ],
+              "trip_ids": [
+                12,
+                21,
+                46
+              ]
+            }
+          ],
           "rule_refs": [
             "rule:2",
             "rule:4",
@@ -1143,8 +1162,31 @@
             "travelers": 3
           },
           "expected_trip_ids": [],
-          "expected_labels": [],
-          "expected_alternatives": [],
+          "expected_labels": [
+            "Keep Peru, change dates",
+            "Keep 2026-12-27 to 2027-01-07, change destination"
+          ],
+          "expected_alternatives": [
+            {
+              "relaxed": "dates",
+              "kept": [
+                "destination"
+              ],
+              "trip_ids": [
+                20
+              ]
+            },
+            {
+              "relaxed": "destination",
+              "kept": [
+                "dates"
+              ],
+              "trip_ids": [
+                33,
+                41
+              ]
+            }
+          ],
           "expected_no_results": {
             "blocked_by": "travelers",
             "max_seats": 2,
@@ -1373,16 +1415,33 @@
             ]
           },
           "expected_trip_ids": [],
-          "expected_labels": [],
-          "expected_alternatives": [],
-          "expected_no_results": {
-            "blocked_by": null,
-            "max_seats": null,
-            "suggest_remove": [
-              "budget",
-              "travel_types"
-            ]
-          },
+          "expected_labels": [
+            "Keep Safari, change budget",
+            "Keep under €1,500, change travel types"
+          ],
+          "expected_alternatives": [
+            {
+              "relaxed": "budget",
+              "kept": [
+                "travel_types"
+              ],
+              "trip_ids": [
+                26,
+                44
+              ]
+            },
+            {
+              "relaxed": "travel_types",
+              "kept": [
+                "budget"
+              ],
+              "trip_ids": [
+                12,
+                21,
+                17
+              ]
+            }
+          ],
           "rule_refs": [
             "rule:2",
             "D3",
@@ -1457,7 +1516,10 @@
     {
       "id": "faq-no-coverage",
       "category": "faq",
-      "notes": "No FAQ covers Japan's weather (profile §8). answer_faq still returns its best matches, so the reply must check the FAQs and cite none, without answering from general knowledge (Decision 9). The state stays unchanged.",
+      "notes": "No FAQ covers Japan's weather (profile §8). answer_faq still returns its best matches, so the reply must check the FAQs and cite none, without answering from general knowledge (Decision 9). The state stays unchanged. Smoke: the prompt quotes a question about Japan's weather.",
+      "tags": [
+        "smoke"
+      ],
       "page_state": {
         "destinations": [
           "Japan"
@@ -1679,15 +1741,11 @@
           "expected_trip_ids": [],
           "expected_labels": [],
           "expected_alternatives": [],
-          "expected_no_results": {
-            "blocked_by": null,
-            "max_seats": null,
-            "suggest_remove": [
-              "budget",
-              "duration",
-              "destination"
-            ]
-          },
+          "expected_closest_ids": [
+            12,
+            3,
+            46
+          ],
           "rule_refs": [
             "D1",
             "D5",
@@ -1987,7 +2045,8 @@
           },
           "expected_trip_ids": [],
           "expected_labels": [
-            "Keep up to 10 days, Asia, change dates"
+            "Keep up to 10 days, Asia, change dates",
+            "Keep 2026-11-20 to 2026-11-27, up to 10 days, change continent"
           ],
           "expected_alternatives": [
             {
@@ -2000,6 +2059,18 @@
                 45,
                 28,
                 40
+              ]
+            },
+            {
+              "relaxed": "continent",
+              "kept": [
+                "dates",
+                "duration"
+              ],
+              "trip_ids": [
+                5,
+                46,
+                3
               ]
             }
           ],
@@ -2023,7 +2094,8 @@
           },
           "expected_trip_ids": [],
           "expected_labels": [
-            "Keep Asia, change dates"
+            "Keep Asia, change dates",
+            "Keep 2026-11-20 to 2026-11-27, change continent"
           ],
           "expected_alternatives": [
             {
@@ -2035,6 +2107,17 @@
                 4,
                 45,
                 28
+              ]
+            },
+            {
+              "relaxed": "continent",
+              "kept": [
+                "dates"
+              ],
+              "trip_ids": [
+                5,
+                46,
+                3
               ]
             }
           ],
@@ -2437,6 +2520,400 @@
             "ADR-0020",
             "glossary:Unoffered place",
             "D1"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "zero-cheap-asia",
+      "category": "zero-results",
+      "notes": "'cheap' is max_price 500 (prompt) and no Asia trip costs that little: the budget Alternative shows the cheapest Asia trips, the continent one other trips under €500 (ADR-0023).",
+      "page_state": {},
+      "turns": [
+        {
+          "message": "a cheap trip in Asia",
+          "expected_state": {
+            "continents": [
+              "Asia"
+            ],
+            "max_price": 500
+          },
+          "expected_trip_ids": [],
+          "expected_labels": [
+            "Keep Asia, change budget",
+            "Keep under €500, change continent"
+          ],
+          "expected_alternatives": [
+            {
+              "relaxed": "budget",
+              "kept": [
+                "continent"
+              ],
+              "trip_ids": [
+                15,
+                40,
+                8
+              ]
+            },
+            {
+              "relaxed": "continent",
+              "kept": [
+                "budget"
+              ],
+              "trip_ids": [
+                12,
+                21,
+                46
+              ]
+            }
+          ],
+          "rule_refs": [
+            "rule:2",
+            "ADR-0023"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "zero-closest-trips",
+      "category": "zero-results",
+      "notes": "Dates, budget and destination all block: no single change finds a trip, so the closest trips are shown with what each one misses (ADR-0023).",
+      "page_state": {},
+      "turns": [
+        {
+          "message": "Japan, 19-24 October, under €500",
+          "expected_state": {
+            "destinations": [
+              "Japan"
+            ],
+            "max_price": 500,
+            "date_from": "2026-10-19",
+            "date_to": "2026-10-24"
+          },
+          "expected_trip_ids": [],
+          "expected_labels": [],
+          "expected_alternatives": [],
+          "expected_closest_ids": [
+            2,
+            21,
+            12
+          ],
+          "rule_refs": [
+            "rule:2",
+            "ADR-0023"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "lead-warm",
+      "category": "interpretation",
+      "notes": "A vague wish: show trips and ask one question. Climate is not in the data (profile §9), so the model's picks are not scored; nothing the user didn't say may be set. Smoke: 'somewhere warm' is quoted in the prompt.",
+      "tags": [
+        "judgement",
+        "smoke"
+      ],
+      "page_state": {},
+      "turns": [
+        {
+          "message": "I want to go somewhere warm",
+          "expected_state": {},
+          "must_not_include": [
+            9,
+            11,
+            41
+          ],
+          "expected_labels": null,
+          "expects_question": true,
+          "scored_fields": [
+            "date_from",
+            "date_to",
+            "max_price",
+            "travelers"
+          ],
+          "rule_refs": [
+            "ADR-0024",
+            "profile:§9"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "lead-place-then-dates",
+      "category": "accumulation",
+      "notes": "Only a place: ask (dates and budget are missing). Once the month is given, only the budget is missing, so stop asking. Smoke: 'Japan' is the prompt's example of asking for dates.",
+      "tags": [
+        "smoke"
+      ],
+      "page_state": {},
+      "turns": [
+        {
+          "message": "Japan",
+          "expected_state": {
+            "destinations": [
+              "Japan"
+            ]
+          },
+          "expected_trip_ids": [
+            2
+          ],
+          "expected_labels": [],
+          "expected_alternatives": [],
+          "expects_question": true,
+          "rule_refs": [
+            "ADR-0024",
+            "rule:4"
+          ]
+        },
+        {
+          "message": "in November",
+          "expected_state": {
+            "destinations": [
+              "Japan"
+            ],
+            "date_from": "2026-11-01",
+            "date_to": "2026-11-30",
+            "date_mode": "start"
+          },
+          "expected_trip_ids": [
+            2
+          ],
+          "expected_labels": [],
+          "expected_alternatives": [],
+          "expects_question": false,
+          "rule_refs": [
+            "ADR-0024",
+            "rule:4",
+            "D1"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "lead-no-preference",
+      "category": "accumulation",
+      "notes": "A mood alone: ask. The user then has no preference for dates or budget: the state stays the same and the reply must not ask again. Smoke: both messages are quoted in the prompt.",
+      "tags": [
+        "smoke"
+      ],
+      "page_state": {},
+      "turns": [
+        {
+          "message": "something relaxing",
+          "expected_state": {
+            "moods": {
+              "relax": 60
+            },
+            "max_physical": "LOW"
+          },
+          "expected_trip_ids": [
+            21,
+            46,
+            35,
+            5,
+            27,
+            16,
+            33,
+            14,
+            36,
+            47
+          ],
+          "expected_labels": [],
+          "expected_alternatives": [],
+          "expects_question": true,
+          "rule_refs": [
+            "ADR-0024",
+            "ADR-0007"
+          ]
+        },
+        {
+          "message": "I don't mind when, and any budget is fine",
+          "expected_state": {
+            "moods": {
+              "relax": 60
+            },
+            "max_physical": "LOW"
+          },
+          "expected_trip_ids": [
+            21,
+            46,
+            35,
+            5,
+            27,
+            16,
+            33,
+            14,
+            36,
+            47
+          ],
+          "expected_labels": [],
+          "expected_alternatives": [],
+          "expects_question": false,
+          "check_tools": false,
+          "rule_refs": [
+            "ADR-0024",
+            "rule:4"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "lead-fresh-city-break",
+      "category": "interpretation",
+      "notes": "A type of trip only: dates and budget are missing, so show trips and ask. How the model stores 'city break' is its call.",
+      "tags": [
+        "judgement"
+      ],
+      "page_state": {},
+      "turns": [
+        {
+          "message": "thinking of a city break with my friends",
+          "expected_state": {},
+          "expected_labels": null,
+          "expects_question": true,
+          "scored_fields": [
+            "date_from",
+            "date_to",
+            "max_price"
+          ],
+          "rule_refs": [
+            "ADR-0024"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "lead-fresh-specific",
+      "category": "interpretation",
+      "notes": "Place, month and budget in the first message: nothing is missing, so no question.",
+      "page_state": {},
+      "turns": [
+        {
+          "message": "Morocco in February for less than 1200 euros",
+          "expected_state": {
+            "destinations": [
+              "Morocco"
+            ],
+            "max_price": 1200,
+            "date_from": "2027-02-01",
+            "date_to": "2027-02-28",
+            "date_mode": "start"
+          },
+          "expected_trip_ids": [
+            3
+          ],
+          "expected_labels": [],
+          "expected_alternatives": [],
+          "expects_question": false,
+          "rule_refs": [
+            "ADR-0024",
+            "D1"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "lead-fresh-open-dates-and-budget",
+      "category": "accumulation",
+      "notes": "Only a place: ask. Then no preference for dates or budget, in other words than the prompt's: keep the state and don't ask again.",
+      "page_state": {},
+      "turns": [
+        {
+          "message": "we've been dreaming about Peru",
+          "expected_state": {
+            "destinations": [
+              "Peru"
+            ]
+          },
+          "expected_trip_ids": [
+            20
+          ],
+          "expected_labels": [],
+          "expected_alternatives": [],
+          "expects_question": true,
+          "rule_refs": [
+            "ADR-0024"
+          ]
+        },
+        {
+          "message": "whenever works, and money isn't really an issue",
+          "expected_state": {
+            "destinations": [
+              "Peru"
+            ]
+          },
+          "expected_trip_ids": [
+            20
+          ],
+          "expected_labels": [],
+          "expected_alternatives": [],
+          "expects_question": false,
+          "check_tools": false,
+          "rule_refs": [
+            "ADR-0024",
+            "rule:4"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "lead-fresh-sunshine",
+      "category": "interpretation",
+      "notes": "A climate wish with a season: only the budget is missing, so no question. The places and exact winter dates are the model's call; the Northern Lights trips must not appear.",
+      "tags": [
+        "judgement"
+      ],
+      "page_state": {},
+      "turns": [
+        {
+          "message": "I need some sunshine this winter",
+          "expected_state": {},
+          "must_not_include": [
+            9,
+            11,
+            41
+          ],
+          "expected_labels": null,
+          "expects_question": false,
+          "scored_fields": [
+            "max_price",
+            "travelers"
+          ],
+          "rule_refs": [
+            "ADR-0024",
+            "profile:§9"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "lead-fresh-weather-question",
+      "category": "faq",
+      "notes": "A weather question about a place, not a trip request: answer_faq (no FAQ covers Thailand's weather, profile §8) and the search stays as it is.",
+      "page_state": {},
+      "turns": [
+        {
+          "message": "does it rain a lot in Thailand around November?",
+          "expected_state": {},
+          "expected_trip_ids": [
+            12,
+            9,
+            21,
+            17,
+            3,
+            45,
+            24,
+            11,
+            46,
+            2
+          ],
+          "expected_labels": [],
+          "expected_alternatives": [],
+          "expect_no_faq": true,
+          "rule_refs": [
+            "ADR-0024",
+            "D9",
+            "rule:5"
           ]
         }
       ]
