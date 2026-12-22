@@ -138,7 +138,7 @@ def build_agent(
     text_matcher: TextMatcher = match_in_memory,
 ) -> Agent:
     """Render the prompt and tool definitions once, for the process."""
-    handlers = build_tools(catalog, settings.prompt_version)
+    handlers = build_tools(catalog)
     return Agent(
         catalog=catalog,
         settings=settings,
