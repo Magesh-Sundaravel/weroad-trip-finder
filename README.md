@@ -120,22 +120,20 @@ Use two terminals:
 
 ```bash
 # terminal 1: the API, http://localhost:8000
-PYTHONPATH=backend uv run uvicorn main:app --reload --reload-dir backend
+uv run uvicorn main:app --reload --reload-dir backend
 ```
 
 ```bash
 # terminal 2: the app, http://localhost:8501
-PYTHONPATH=backend uv run streamlit run frontend/app.py
+uv run streamlit run frontend/app.py
 ```
-
-`PYTHONPATH=backend` lets Python find the backend packages.
 
 ### 3. Turn on hybrid search (optional)
 
 Without a database, text search uses a simpler keyword match over the JSON files. For hybrid search, set `DATABASE_URL` in `.env` to a Postgres with pgvector ([Neon setup](docs/deploy.md#database-neon)), then load the trips once and restart the API:
 
 ```bash
-PYTHONPATH=backend uv run python -m store.ingest
+uv run python -m store.ingest
 ```
 
 This replaces the trips already in that database.
@@ -163,13 +161,13 @@ The Postgres tests are skipped unless `TEST_DATABASE_URL` is set. It must be a t
 Real model and Langfuse calls; needs `ANTHROPIC_API_KEY` and `LANGFUSE_*` keys. Results live in Langfuse.
 
 ```bash
-PYTHONPATH=backend uv run python -m evals.run [--model M] [--effort E] [--prompt-version V] [--subset ...] [--name N]
+uv run python -m evals.run [--model M] [--effort E] [--prompt-version V] [--subset ...] [--name N]
 ```
 
 Search quality alone (no model calls; needs an ingested `DATABASE_URL`):
 
 ```bash
-PYTHONPATH=backend uv run python -m evals.search_quality
+uv run python -m evals.search_quality
 ```
 
 ### Deploy

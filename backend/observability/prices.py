@@ -4,7 +4,7 @@ With these prices Langfuse computes the cost of every generation, so cost never
 shows $0. Idempotent: a model Langfuse already manages is left alone, and a
 project definition that already exists is not duplicated. Run by hand:
 
-    PYTHONPATH=backend uv run python -m observability.prices
+    uv run python -m observability.prices
 """
 
 import logging

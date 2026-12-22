@@ -2316,7 +2316,7 @@ wheels = [
 [[package]]
 name = "weroad-trip-finder"
 version = "0.1.0"
-source = { virtual = "." }
+source = { editable = "." }
 default-groups = ["dev", "frontend"]
 dependencies = [
     { name = "anthropic" },

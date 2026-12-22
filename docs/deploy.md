@@ -58,7 +58,7 @@ Postgres runs on [Neon](https://neon.com) (ADR-0025). Do this once, **before** d
 2. Load the data:
 
    ```bash
-   PYTHONPATH=backend uv run python -m store.ingest   # "Ingested 50 trips, 1504 search chunks"
+   uv run python -m store.ingest   # "Ingested 50 trips, 1504 search chunks"
    ```
 
 3. Copy the connection string into a secret without showing it, and let the runtime service account read it:

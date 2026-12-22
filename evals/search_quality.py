@@ -3,7 +3,7 @@
 No LLM calls. Queries: `evals/search_queries.json` (search bar, no synonyms) and
 `evals/text_probes.json` (with synonyms, as the assistant sends them). Needs an
 ingested `DATABASE_URL`. From the repo root:
-`PYTHONPATH=backend uv run python -m evals.search_quality [--sweep]`
+`uv run python -m evals.search_quality [--sweep]`
 """
 
 import json

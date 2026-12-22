@@ -1,6 +1,6 @@
 """Run the golden set as a Langfuse experiment and print a verdict (ADR-0012).
 
-From the repo root: `PYTHONPATH=backend uv run python -m evals.run`.
+From the repo root: `uv run python -m evals.run`.
 Flags override the model, effort and prompt version for this run only. Exit
 codes: 0 pass, 1 a Leak, 2 an invalid run (API error or a case that didn't run).
 Nothing is written to the repo.
