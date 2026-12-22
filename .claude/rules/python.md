@@ -16,10 +16,10 @@ paths:
 
 ## Tooling
 
-- Commands: `uv run ruff check --fix`, `uv run ruff format`, `uv run pytest`.
+- Commands: `uv run ruff check --fix`, `uv run ruff format`, `uv run mypy`, `uv run pytest`.
 - Tests go in `tests/`, named `test_*.py`.
 - Hooks enforce these automatically:
   - Every `.py` file you edit is linted and formatted. Don't hand-format.
-  - Before you finish, the Stop hook runs pytest and blocks you if it fails.
+  - Before you finish, the Stop hooks run mypy and pytest and block you if either fails.
 - Run pytest yourself only when you need the feedback mid-task (e.g. the TDD loop).
-- Fix errors at the source. Don't silence them with `# noqa` unless I say so.
+- Fix errors at the source. Don't silence them with `# noqa` or `# type: ignore` unless I say so.

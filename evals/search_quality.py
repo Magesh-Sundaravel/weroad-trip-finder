@@ -77,6 +77,8 @@ def main() -> None:
     """Log both searches per split; `--sweep` also tries other cutoffs on `tune`."""
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     settings = get_settings()
+    if settings.database_url is None:
+        raise SystemExit("Set DATABASE_URL first.")
     catalog = load_catalog(settings.data_dir)
     queries = load_queries()
 

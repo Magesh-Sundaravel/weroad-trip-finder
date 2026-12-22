@@ -89,14 +89,19 @@ class SearchState(BaseModel):
                 f"{self.date_to}). Move date_from earlier or date_to later, "
                 "or clear one of them."
             )
-        if None not in (self.min_days, self.max_days) and self.min_days > self.max_days:
+        if (
+            self.min_days is not None
+            and self.max_days is not None
+            and self.min_days > self.max_days
+        ):
             raise ValueError(
                 f"min_days must not exceed max_days ({self.min_days} > "
                 f"{self.max_days}). Lower min_days or raise max_days, or clear "
                 "one of them."
             )
         if (
-            None not in (self.min_price, self.max_price)
+            self.min_price is not None
+            and self.max_price is not None
             and self.min_price > self.max_price
         ):
             raise ValueError(

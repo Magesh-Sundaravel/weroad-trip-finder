@@ -5,7 +5,13 @@ from catalog import Catalog
 from search.hits import scored_hits
 from search.ranking import sorted_order
 from search.relaxation import closest_trips, relax, set_constraints
-from search.results import NoResults, SearchResult, TripHit
+from search.results import (
+    Alternative,
+    ClosestTrip,
+    NoResults,
+    SearchResult,
+    TripHit,
+)
 from search.state import SearchState
 
 # Finds the trips matching a state's text, scored by id; None means `search()`
@@ -49,8 +55,8 @@ def search(
     """
     state.check_against(catalog)
     ordered = _strict_hits(state, catalog, today, text_scores)
-    alternatives = ()
-    closest = ()
+    alternatives: tuple[Alternative, ...] = ()
+    closest: tuple[ClosestTrip, ...] = ()
     no_results = None
     if not ordered:
         no_results = _travelers_cause(state, catalog, today, text_scores)

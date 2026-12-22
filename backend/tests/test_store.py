@@ -8,6 +8,7 @@ that the ingest wipes. Embeddings are faked: quality is measured by
 import random
 from collections.abc import Iterator
 from datetime import date
+from typing import cast
 
 import psycopg
 import pytest
@@ -18,6 +19,7 @@ from config import REPO_ROOT, Settings, get_settings
 from search import SearchState, match_in_memory, search
 from store import open_pool, open_store
 from store.catalog import load_catalog_from_db
+from store.embedder import Embedder
 from store.ingest import ingest
 from store.text_index import TextIndex
 
@@ -37,6 +39,10 @@ class FakeEmbedder:
         return [self.embed_query(t) for t in texts]
 
 
+def fake_embedder() -> Embedder:
+    return cast(Embedder, FakeEmbedder())
+
+
 @pytest.fixture(scope="module")
 def catalog() -> Catalog:
     """The real catalog, with one known day title for the semantic test."""
@@ -54,21 +60,22 @@ def store(catalog: Catalog) -> Iterator[ConnectionPool]:
         pytest.skip("TEST_DATABASE_URL is not set")
     with open_pool(url.get_secret_value()) as pool:
         with pool.connection() as conn:
-            ingest(conn, catalog, FakeEmbedder())
+            ingest(conn, catalog, fake_embedder())
         yield pool
 
 
 @pytest.fixture
 def index(store: ConnectionPool) -> TextIndex:
-    return TextIndex(store, FakeEmbedder())
+    return TextIndex(store, fake_embedder())
 
 
 def destinations(
     catalog: Catalog, index: TextIndex, text: str, *synonyms: str
 ) -> list[str]:
     scores = index.scores(SearchState(text=text, text_synonyms=list(synonyms)))
-    ranked = sorted(scores, key=lambda i: -scores[i])
-    return [catalog.get_trip(i).destination for i in ranked]
+    assert scores is not None
+    by_id = {t.id: t.destination for t in catalog.trips}
+    return [by_id[i] for i in sorted(scores, key=lambda i: -scores[i])]
 
 
 def test_catalog_round_trips(store: ConnectionPool, catalog: Catalog) -> None:
@@ -80,7 +87,7 @@ def test_ingest_twice_gives_the_same_catalog(
     store: ConnectionPool, catalog: Catalog
 ) -> None:
     with store.connection() as conn:
-        ingest(conn, catalog, FakeEmbedder())
+        ingest(conn, catalog, fake_embedder())
         assert load_catalog_from_db(conn) == catalog
 
 
@@ -128,6 +135,7 @@ def test_search_survives_the_server_closing_idle_connections(
     store: ConnectionPool, index: TextIndex
 ) -> None:
     """Neon does this whenever the database goes to sleep."""
+    assert isinstance(store.conninfo, str)
     with psycopg.connect(store.conninfo, autocommit=True) as admin:
         admin.execute(
             "SELECT pg_terminate_backend(pid) FROM pg_stat_activity"
@@ -142,7 +150,7 @@ def test_no_text_is_not_a_text_search(index: TextIndex) -> None:
 
 def test_a_failing_query_falls_back_to_keywords() -> None:
     pool = ConnectionPool("host=localhost port=1", open=False)
-    index = TextIndex(pool, FakeEmbedder())
+    index = TextIndex(pool, fake_embedder())
     assert index.scores(SearchState(text="Peru")) is None
 
 

@@ -1,4 +1,5 @@
-from typing import Any, Protocol
+from collections.abc import Awaitable, Callable
+from typing import Protocol
 
 from anthropic import AsyncAnthropic
 from anthropic.types import Message
@@ -12,7 +13,8 @@ MAX_RETRIES = 2
 class Messages(Protocol):
     """The part of `client.messages` the loop uses."""
 
-    async def create(self, **kwargs: Any) -> Message:
+    @property
+    def create(self) -> Callable[..., Awaitable[Message]]:
         """Send one Messages API request."""
         ...
 
@@ -20,7 +22,10 @@ class Messages(Protocol):
 class LLMClient(Protocol):
     """What `run_turn` needs: the real AsyncAnthropic or a scripted fake."""
 
-    messages: Messages
+    @property
+    def messages(self) -> Messages:
+        """The Messages API."""
+        ...
 
 
 def build_client(settings: Settings) -> AsyncAnthropic:

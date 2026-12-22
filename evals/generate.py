@@ -14,7 +14,9 @@ From the repo root:
 import json
 import logging
 import sys
+from collections.abc import Sequence
 from datetime import date
+from typing import Any
 
 from catalog import load_catalog
 from config import REPO_ROOT
@@ -49,20 +51,20 @@ NORTHERN_LIGHTS = [9, 11, 41]
 
 
 def t(
-    msg,
-    state,
-    refs,
+    msg: str,
+    state: dict[str, Any],
+    refs: list[str],
     *,
-    include=None,
-    exclude=(),
-    labels=True,
-    faq=(),
-    no_faq=False,
-    scored=None,
-    tools=None,
-    check_tools=True,
-    asks=None,
-):
+    include: list[int] | None = None,
+    exclude: Sequence[int] = (),
+    labels: bool = True,
+    faq: Sequence[int] = (),
+    no_faq: bool = False,
+    scored: list[str] | None = None,
+    tools: list[str] | None = None,
+    check_tools: bool = True,
+    asks: bool | None = None,
+) -> dict[str, Any]:
     return {
         "msg": msg,
         "state": state,
@@ -79,7 +81,14 @@ def t(
     }
 
 
-def case(id_, category, notes, turns, page=None, tags=()):
+def case(
+    id_: str,
+    category: str,
+    notes: str,
+    turns: list[dict[str, Any]],
+    page: dict[str, Any] | None = None,
+    tags: Sequence[str] = (),
+) -> dict[str, Any]:
     return {
         "id": id_,
         "category": category,
@@ -1121,7 +1130,8 @@ CASES = [
 
 
 def culture_lists(state: SearchState, ids: list[int]) -> tuple[list[int], list[int]]:
-    inc = [i for i in ids if C.get_trip(i).moods["culture"] >= 80]
+    moods = {t.id: t.moods for t in C.trips}
+    inc = [i for i in ids if moods[i]["culture"] >= 80]
     hard = state.model_copy(update={"moods": {}})
     matching = {h.trip.id for h in search(hard, C, T, limit=100).hits}
     exc = sorted(t.id for t in C.trips if t.id not in matching)[:4]

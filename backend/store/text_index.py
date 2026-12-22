@@ -110,7 +110,9 @@ class TextIndex:
     def _correct(self, conn: psycopg.Connection, text: str) -> str:
         """Replace words the catalog doesn't know with the closest one it does."""
         words = re.findall(r"[a-z]{4,}", text.lower())
-        fixes = dict(conn.execute(_CORRECT, (words,)).fetchall()) if words else {}
+        fixes: dict[str, str] = (
+            dict(conn.execute(_CORRECT, (words,)).fetchall()) if words else {}
+        )
         return re.sub(
             r"[a-z]{4,}", lambda m: fixes.get(m[0].lower(), m[0]), text, flags=re.I
         )

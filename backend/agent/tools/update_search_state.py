@@ -34,7 +34,7 @@ CLEAR_DESCRIPTION = "The only way to unset a field: names of fields to reset."
 
 
 def _literal(values: Iterable[Any]) -> Any:
-    return Literal[tuple(values)]  # type: ignore[valid-type]
+    return Literal[tuple(values)]
 
 
 def _build_args_model(catalog: Catalog) -> type[BaseModel]:
@@ -55,10 +55,11 @@ def _build_args_model(catalog: Catalog) -> type[BaseModel]:
     travel_type_list = list[_literal(vocab.travel_types(catalog))]
 
     levels = _literal(vocab.MOOD_LEVELS)
+    mood_fields: dict[str, Any] = {
+        mood: (levels, None) for mood in vocab.moods(catalog)
+    }
     moods_model = create_model(
-        "Moods",
-        __config__=ConfigDict(extra="forbid"),
-        **{mood: (levels, None) for mood in vocab.moods(catalog)},
+        "Moods", __config__=ConfigDict(extra="forbid"), **mood_fields
     )
 
     class SetFields(BaseModel):

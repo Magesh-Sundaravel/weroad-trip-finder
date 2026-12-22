@@ -390,7 +390,9 @@ def _read_back(
             if o.type == "GENERATION" and o.name == LLM_CALL_SPAN and o.level != "ERROR"
         ]
         if len(spans) >= turns and len(gens) >= generations:
-            latencies = [(o.end_time - o.start_time).total_seconds() for o in spans]
+            latencies = [
+                (o.end_time - o.start_time).total_seconds() for o in spans if o.end_time
+            ]
             # Only the keys Langfuse reports separately (Anthropic's `input`
             # excludes cached tokens); summing every key could double-count
             # derived ones such as `total`.
@@ -451,7 +453,7 @@ def _run(args: argparse.Namespace, settings: Settings, store: Store) -> int:
     by_item_id = {items[c.id].id: c for c in selected}
     outcomes: dict[str, list[TurnOutcome]] = {}
 
-    async def task(*, item: DatasetItem, **_: Any) -> list[dict[str, Any]]:
+    async def task(*, item: Any, **_: Any) -> list[dict[str, Any]]:
         case = by_item_id[item.id]
         turns = await run_case(
             case, agent, client=client, today=settings.demo_today, langfuse=lf

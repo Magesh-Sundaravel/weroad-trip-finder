@@ -6,6 +6,7 @@ from typing import Any
 import anthropic
 import httpx2
 import pytest
+from anthropic.types import StopReason
 
 from agent import (
     DEGRADED_MESSAGE,
@@ -511,7 +512,7 @@ def test_valid_patch_applied_before_an_api_error_is_kept(agent: Agent) -> None:
     ],
 )
 def test_refusal_or_truncation_gives_a_degraded_response(
-    agent: Agent, blocks: tuple, stop_reason: str
+    agent: Agent, blocks: tuple, stop_reason: StopReason
 ) -> None:
     start = SearchState(destinations=["Japan"])
     client = ScriptedClient(reply(*blocks, stop_reason=stop_reason))

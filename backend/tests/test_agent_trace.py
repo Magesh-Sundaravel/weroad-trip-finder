@@ -64,6 +64,7 @@ def test_the_turn_keeps_its_llm_and_tool_calls_in_memory(catalog: Catalog) -> No
         {"set": {"colour": "blue"}},
         True,
     )
+    assert bad.error is not None
     assert "Unknown field in set: colour" in bad.error
     assert (good.is_error, good.error) == (False, None)
     assert good.arguments == {"set": {"min_days": 5}}

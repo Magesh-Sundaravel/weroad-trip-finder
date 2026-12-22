@@ -191,4 +191,4 @@ Turning the assistant off on the live deploy, and where each protection holds: [
 
 ## Quality gates and testing
 
-Every product rule has at least one test, and tests never call a real LLM. Quality gates run at three levels: Claude Code hooks, pre-commit (install once with `uv run pre-commit install`) and CI (`.github/workflows/ci.yml`: ruff, format check, pytest).
+Every product rule has at least one test, and tests never call a real LLM. Quality gates run at three levels: Claude Code hooks, pre-commit (install once with `uv run pre-commit install`) and CI (`.github/workflows/ci.yml`: ruff, format check, mypy, pytest).

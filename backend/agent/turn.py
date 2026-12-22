@@ -6,7 +6,7 @@ import time
 import uuid
 from dataclasses import dataclass
 from datetime import date
-from typing import Any, Literal
+from typing import Any, Literal, cast
 
 import anthropic
 from anthropic.types import Message
@@ -216,8 +216,9 @@ async def run_turn(
         today=today,
         text_matcher=agent.text_matcher,
     )
-    messages = _history(request.history) + [
-        _user_message(request.message, request.state, today)
+    messages: list[Any] = [
+        *_history(request.history),
+        _user_message(request.message, request.state, today),
     ]
     reason: DegradedReason | None = None
     turn_span = start(langfuse, name=CHAT_TURN_SPAN, as_type="span")
@@ -250,7 +251,7 @@ async def run_turn(
         finish(generation, **generation_fields(llm_calls[-1]))
         if msg.stop_reason in _DEGRADED_STOP_REASONS:
             # Checked before tools run: a truncated tool call must not run.
-            reason = msg.stop_reason
+            reason = cast(DegradedReason, msg.stop_reason)
             break
         messages.append(msg.to_param())
         calls = [b for b in msg.content if b.type == "tool_use"]

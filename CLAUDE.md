@@ -43,7 +43,7 @@ Enforce in code (filters, validators, tests), never only in the prompt.
 ## Testing
 
 - Every product rule has at least one test. A failing product-rule test blocks the change.
-- Quality gates, one job each: Claude hooks (`.claude/hooks/`) guard Claude's own actions (ruff on every edited `.py`, pytest at Stop); pre-commit guards manual commits (ruff, secrets, large files, pytest); CI (`.github/workflows/ci.yml`) is the final gate (ruff, format check, pytest). Don't run them by hand as a final step.
+- Quality gates, one job each: Claude hooks (`.claude/hooks/`) guard Claude's own actions (ruff on every edited `.py`, mypy and pytest at Stop); pre-commit guards manual commits (ruff, secrets, large files, mypy, pytest); CI (`.github/workflows/ci.yml`) is the final gate (ruff, format check, mypy, pytest). Don't run them by hand as a final step.
 - Tests never call real LLM or external APIs; mock them. Only evals make real model calls.
 
 ## Guardrails

@@ -25,11 +25,12 @@ def build_langfuse(settings: Settings) -> Langfuse | None:
 
     The trace source is sent as the Langfuse environment.
     """
-    if not langfuse_enabled(settings):
+    secret = settings.langfuse_secret_key
+    if secret is None or not langfuse_enabled(settings):
         return None
     return Langfuse(
         public_key=settings.langfuse_public_key,
-        secret_key=settings.langfuse_secret_key.get_secret_value(),
+        secret_key=secret.get_secret_value(),
         base_url=settings.langfuse_base_url,
         environment=settings.trace_source,
         tracing_enabled=True,

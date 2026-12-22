@@ -36,10 +36,12 @@ default-groups = ["dev", "frontend"]
 
 [dependency-groups]
 dev = [
+    "mypy>=2.5.0",
     "pre-commit>=4.7.0",
     "pytest>=9.2.0",
     "pyyaml>=6.0.4",
     "ruff>=0.17.6",
+    "types-pyyaml>=6.0.12.20261220",
 ]
 frontend = [
     "streamlit>=1.68.0",
@@ -59,3 +61,26 @@ select = ["E", "F", "I"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["agent", "api", "api_client", "catalog", "components", "config", "evals", "faq", "main", "observability", "search", "store"]
+
+[tool.mypy]
+python_version = "3.12"
+files = ["backend", "frontend", "evals", ".claude/hooks"]
+# backend/, frontend/ and the hooks folder are import roots, not packages.
+mypy_path = "$MYPY_CONFIG_FILE_DIR:$MYPY_CONFIG_FILE_DIR/backend:$MYPY_CONFIG_FILE_DIR/frontend:$MYPY_CONFIG_FILE_DIR/.claude/hooks"
+explicit_package_bases = true
+plugins = ["pydantic.mypy"]
+disallow_untyped_defs = true
+
+[[tool.mypy.overrides]]
+module = "tests.*"
+disallow_untyped_defs = false
+
+[[tool.mypy.overrides]]
+# Tool args models take their enums from the catalog at runtime, which mypy
+# can't read as types.
+module = [
+    "agent.tools.answer_faq",
+    "agent.tools.get_trip_details",
+    "agent.tools.update_search_state",
+]
+disable_error_code = ["valid-type", "misc"]
