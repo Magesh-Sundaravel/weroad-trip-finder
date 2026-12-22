@@ -3,7 +3,7 @@
 No LLM calls. Queries: `evals/search_queries.json` (search bar, no synonyms) and
 `evals/text_probes.json` (with synonyms, as the assistant sends them). Needs an
 ingested `DATABASE_URL`. From the repo root:
-`PYTHONPATH=backend uv run --project backend python -m evals.search_quality [--sweep]`
+`PYTHONPATH=backend uv run python -m evals.search_quality [--sweep]`
 """
 
 import json
@@ -12,10 +12,11 @@ import sys
 from collections.abc import Callable
 from pathlib import Path
 
-from catalog import load_catalog
-from config import get_settings
 from psycopg_pool import ConnectionPool
 from pydantic import BaseModel
+
+from catalog import load_catalog
+from config import get_settings
 from search import SearchState, search
 from store import text_index
 from store.embedder import Embedder

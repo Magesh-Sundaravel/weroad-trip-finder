@@ -6,9 +6,10 @@ Why: many users don't know what they want yet, and many text searches return zer
 
 ## Stack
 
-- Backend: Python 3.12, FastAPI, Pydantic, uv (own project in `backend/`, pinned in `backend/.python-version`)
+- Python 3.12 everywhere, one uv project at the repo root (`pyproject.toml`, `uv.lock`, `.python-version`) for backend, frontend and evals
+- Backend: FastAPI, Pydantic
 - Data: Postgres with pgvector, filled from `data/` by `python -m store.ingest`; without `DATABASE_URL`, the JSON files and a keyword search (ADR-0025)
-- Frontend: Streamlit, calls the FastAPI backend over HTTP (`httpx`). Uses the backend uv environment.
+- Frontend: Streamlit, calls the FastAPI backend over HTTP (`httpx`). Uses the same uv environment.
 - Agent: plain tool-calling loop on the provider SDK, no agent framework unless a real need appears (see `.claude/rules/backend.md`)
 
 ## Product rules (non-negotiable)

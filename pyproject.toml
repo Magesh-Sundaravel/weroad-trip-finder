@@ -1,7 +1,7 @@
 [project]
 name = "weroad-trip-finder"
 version = "0.1.0"
-description = "Add your description here"
+description = "Conversational search assistant for WeRoad's trip search page"
 readme = "README.md"
 requires-python = ">=3.12.0"
 dependencies = [
@@ -17,7 +17,8 @@ dependencies = [
 ]
 
 [tool.pytest.ini_options]
-pythonpath = [".", "..", "../frontend"]
+testpaths = ["backend/tests"]
+pythonpath = [".", "backend", "frontend"]
 
 [tool.uv]
 default-groups = ["dev", "frontend"]
@@ -33,8 +34,17 @@ frontend = [
     "streamlit>=1.68.0",
 ]
 
+[tool.ruff]
+src = [".", "backend", "frontend"]
+
 [tool.ruff.lint]
 select = ["E", "F", "I"]
 
+[tool.ruff.lint.per-file-ignores]
+# Long lines kept: eval case prose, UI text and hook messages.
+"evals/*" = ["E501"]
+"frontend/*" = ["E501"]
+".claude/*" = ["E501"]
+
 [tool.ruff.lint.isort]
-known-first-party = ["agent", "api", "api_client", "catalog", "config", "evals", "faq", "main", "observability", "search", "store"]
+known-first-party = ["agent", "api", "api_client", "catalog", "components", "config", "evals", "faq", "main", "observability", "search", "store"]

@@ -10,23 +10,23 @@ ENV UV_PYTHON_DOWNLOADS=never \
 
 WORKDIR /app
 
-# The uv project lives in backend/; the default groups include `frontend`.
-COPY backend/pyproject.toml backend/uv.lock backend/.python-version backend/
-RUN uv sync --project backend --frozen --no-dev --no-install-project
+# One uv project for the whole repo; the default groups include `frontend`.
+COPY pyproject.toml uv.lock .python-version ./
+RUN uv sync --frozen --no-dev --no-install-project
 
 
 FROM python:3.12-slim-bookworm
 
 ENV PYTHONUNBUFFERED=1 \
     PYTHONPATH=/app/backend \
-    PATH="/app/backend/.venv/bin:$PATH" \
+    PATH="/app/.venv/bin:$PATH" \
     HOME=/tmp
 
 WORKDIR /app
 
 RUN useradd --system --no-create-home --uid 10001 app
 
-COPY --from=builder /app/backend/.venv /app/backend/.venv
+COPY --from=builder /app/.venv /app/.venv
 COPY backend/config.py backend/
 COPY frontend/ frontend/
 COPY .streamlit/ .streamlit/

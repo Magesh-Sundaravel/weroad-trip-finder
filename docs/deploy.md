@@ -55,10 +55,10 @@ Postgres runs on [Neon](https://neon.com) (ADR-0025). Do this once, **before** d
    neon init --no-config --no-agent-setup --org-id YOUR_NEON_ORG --project-id YOUR_NEON_PROJECT
    ```
 
-2. Load the data, from `backend/`:
+2. Load the data:
 
    ```bash
-   uv run python -m store.ingest   # "Ingested 50 trips, 1504 search chunks"
+   PYTHONPATH=backend uv run python -m store.ingest   # "Ingested 50 trips, 1504 search chunks"
    ```
 
 3. Copy the connection string into a secret without showing it, and let the runtime service account read it:

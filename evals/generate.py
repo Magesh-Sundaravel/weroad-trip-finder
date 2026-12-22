@@ -7,7 +7,7 @@ diff. Where a spec lists `include`/`exclude` trips, they are asserted against
 the search before they are written.
 
 From the repo root:
-`PYTHONPATH=backend uv run --project backend python -m evals.generate [--dry]`
+`PYTHONPATH=backend uv run python -m evals.generate [--dry]`
 `--dry` logs each turn's computed results and writes nothing.
 """
 

@@ -1,6 +1,6 @@
 """Load `data/` into Postgres, replacing what is there.
 
-From `backend/`: `uv run python -m store.ingest`
+From the repo root: `PYTHONPATH=backend uv run python -m store.ingest`
 """
 
 import logging

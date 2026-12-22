@@ -4,15 +4,15 @@ import re
 from datetime import date
 from statistics import mean
 
+from pydantic import BaseModel
+
 from agent.tools.answer_faq import ANSWER_FAQ
 from agent.trace import ToolCallTrace
 from catalog import Catalog, SalesStatus, Trip, is_bookable
-from pydantic import BaseModel
+from evals.cases import ExpectedAlternative, ExpectedNoResults, Turn
 from search.response import AlternativeOut, SearchResponse
 from search.results import NoResults, Removable
 from search.state import SearchState
-
-from evals.cases import ExpectedAlternative, ExpectedNoResults, Turn
 
 _HIDDEN_STATUSES = {
     SalesStatus.SOLD_OUT,

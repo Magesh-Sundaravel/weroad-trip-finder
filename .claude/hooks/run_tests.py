@@ -45,9 +45,7 @@ def main() -> int:
     if result.returncode in (0, NO_TESTS_COLLECTED):
         return 0
     if "Failed to spawn" in output:
-        print(
-            "run_tests: pytest is not installed in backend/; skipping.", file=sys.stderr
-        )
+        print("run_tests: pytest is not installed; skipping.", file=sys.stderr)
         return 1
     tail = "\n".join(output.splitlines()[-40:])
     print(f"Backend tests failed; fix them before finishing:\n{tail}", file=sys.stderr)

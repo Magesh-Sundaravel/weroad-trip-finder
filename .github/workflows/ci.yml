@@ -20,9 +20,6 @@ jobs:
           --health-interval 2s --health-timeout 3s --health-retries 20
     env:
       TEST_DATABASE_URL: postgresql://postgres:local@localhost:5432/trips_test
-    defaults:
-      run:
-        working-directory: backend
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.4.2

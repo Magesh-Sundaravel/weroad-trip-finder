@@ -1,6 +1,6 @@
 """Run the golden set as a Langfuse experiment and print a verdict (ADR-0012).
 
-From the repo root: `PYTHONPATH=backend uv run --project backend python -m evals.run`.
+From the repo root: `PYTHONPATH=backend uv run python -m evals.run`.
 Flags override the model, effort and prompt version for this run only. Exit
 codes: 0 pass, 1 a Leak, 2 an invalid run (API error or a case that didn't run).
 Nothing is written to the repo.
@@ -19,6 +19,10 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from typing import Any
 
+from langfuse import Evaluation, Langfuse
+from langfuse.api import DatasetItem, NotFoundError
+from pydantic import BaseModel
+
 from agent import (
     Agent,
     ChatRequest,
@@ -30,15 +34,11 @@ from agent import (
 )
 from agent.turn import CHAT_TURN_SPAN, LLM_CALL_SPAN, DegradedReason
 from config import REPO_ROOT, Settings
-from langfuse import Evaluation, Langfuse
-from langfuse.api import DatasetItem, NotFoundError
-from observability.tracing import build_langfuse
-from pydantic import BaseModel
-from search import match_in_memory
-from store import Store, open_store
-
 from evals.cases import CASES_PATH, Case, load_cases
 from evals.scorers import TurnScores, aggregate, score_turn, ungrounded_mentions
+from observability.tracing import build_langfuse
+from search import match_in_memory
+from store import Store, open_store
 
 logger = logging.getLogger(__name__)
 
