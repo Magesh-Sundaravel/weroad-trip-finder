@@ -75,7 +75,7 @@ def test_golden_set_has_the_agreed_size_and_shape():
     zero = [c.id for c in CASES if any(t.expected_trip_ids == [] for t in c.turns)]
     categories = Counter(c.category for c in CASES)
 
-    assert 30 <= len(CASES) <= 45
+    assert 30 <= len(CASES) <= 50
     assert len(multi_turn) >= 8, multi_turn
     assert len(zero) >= 8, zero
     assert set(categories) == {

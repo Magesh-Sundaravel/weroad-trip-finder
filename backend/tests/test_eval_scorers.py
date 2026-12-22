@@ -15,6 +15,7 @@ from evals.scorers import (
     leaks,
     no_results_explained,
     no_results_match,
+    question_match,
     score_turn,
     state_exact,
     state_field_accuracy,
@@ -737,3 +738,19 @@ def test_no_results_explained_needs_the_cause_in_the_reply(
 ) -> None:
     exp = None if expected is None else ExpectedNoResults.model_validate(expected)
     assert no_results_explained(message, exp) == score
+
+
+@pytest.mark.parametrize(
+    ("message", "expected", "score"),
+    [
+        ("Here are 4 trips. When would you like to go?", True, 1),
+        ("Here are 4 trips.", True, 0),
+        ("Here are 4 trips.", False, 1),
+        ("Here are 4 trips. Any budget?", False, 0),
+        ("Any budget?", None, None),
+    ],
+)
+def test_question_match_scores_asking_only_when_expected(
+    message: str, expected: bool | None, score: int | None
+) -> None:
+    assert question_match(message, expected) == score

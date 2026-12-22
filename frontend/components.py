@@ -1,4 +1,4 @@
-"""Render helpers: trip tiles, the zero-results block, history and Change badges. They show what the backend returned."""
+"""Render helpers: trip tiles, the zero-results block, chat messages and Change badges. They show what the backend returned."""
 
 from datetime import date
 from typing import Any
@@ -48,23 +48,20 @@ def change_badges(before: dict[str, Any], after: dict[str, Any]) -> list[str]:
     return [b for b in badges if b]
 
 
-def chat_history(
-    history: list[dict[str, str]],
-    badges: list[str],
-    degraded: bool,
-) -> None:
-    """Render the conversation in an expander, with the last reply's Change badges."""
-    if not history:
-        return
-    with st.expander(f"Conversation ({len(history)} messages)", expanded=True):
-        for i, entry in enumerate(history):
-            with st.chat_message(entry["role"]):
-                if degraded and i == len(history) - 1:
-                    st.warning(entry["text"])
-                else:
-                    st.markdown(entry["text"])
-        if badges:
-            st.markdown(" ".join(f":blue-badge[{b}]" for b in badges))
+def chat_messages(history: list[dict[str, str]], degraded: bool = False) -> None:
+    """Render chat messages; `degraded` shows the last one as a warning."""
+    for i, entry in enumerate(history):
+        with st.chat_message(entry["role"]):
+            if degraded and i == len(history) - 1:
+                st.warning(entry["text"])
+            else:
+                st.markdown(entry["text"])
+
+
+def change_badge_row(badges: list[str]) -> None:
+    """Render the last reply's Change badges."""
+    if badges:
+        st.markdown(" ".join(f":blue-badge[{b}]" for b in badges))
 
 
 def seats_label(departure: DepartureOut) -> str:

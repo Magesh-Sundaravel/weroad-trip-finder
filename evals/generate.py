@@ -61,6 +61,7 @@ def t(
     scored=None,
     tools=None,
     check_tools=True,
+    asks=None,
 ):
     return {
         "msg": msg,
@@ -74,6 +75,7 @@ def t(
         "scored": scored,
         "tools": tools,
         "check_tools": check_tools,
+        "asks": asks,
     }
 
 
@@ -977,6 +979,58 @@ CASES = [
             )
         ],
     ),
+    # ---------------- leading the conversation (ADR-0024) ----------------
+    case(
+        "lead-warm",
+        "interpretation",
+        "A vague wish: show trips and ask one question. Climate is not in the data (profile §9), so the model's picks are not scored; nothing the user didn't say may be set.",
+        [
+            t(
+                "I want to go somewhere warm",
+                {},
+                ["ADR-0024", "profile:§9"],
+                exclude=NORTHERN_LIGHTS,
+                labels=False,
+                scored=["date_from", "date_to", "max_price", "travelers"],
+                asks=True,
+            )
+        ],
+        tags=["judgement"],
+    ),
+    case(
+        "lead-place-then-dates",
+        "accumulation",
+        "Only a place: ask (dates and budget are missing). Once the month is given, only the budget is missing, so stop asking.",
+        [
+            t("Japan", {"destinations": ["Japan"]}, ["ADR-0024", "rule:4"], asks=True),
+            t(
+                "in November",
+                {"destinations": ["Japan"], **NOV},
+                ["ADR-0024", "rule:4", "D1"],
+                asks=False,
+            ),
+        ],
+    ),
+    case(
+        "lead-no-preference",
+        "accumulation",
+        "A mood alone: ask. The user then has no preference for dates or budget: the state stays the same and the reply must not ask again.",
+        [
+            t(
+                "something relaxing",
+                {"moods": {"relax": 60}, "max_physical": "LOW"},
+                ["ADR-0024", "ADR-0007"],
+                asks=True,
+            ),
+            t(
+                "I don't mind when, and any budget is fine",
+                {"moods": {"relax": 60}, "max_physical": "LOW"},
+                ["ADR-0024", "rule:4"],
+                check_tools=False,
+                asks=False,
+            ),
+        ],
+    ),
 ]
 
 
@@ -1028,6 +1082,8 @@ def build_turn(spec: dict) -> dict:
                 "max_seats": nr.max_seats,
                 "suggest_remove": [s.value for s in nr.suggest_remove],
             }
+    if spec["asks"] is not None:
+        out["expects_question"] = spec["asks"]
     if spec["faq"]:
         out["expected_faq_ids"] = spec["faq"]
     if spec["no_faq"]:

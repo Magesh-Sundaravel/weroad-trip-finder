@@ -12,6 +12,10 @@ _Avoid_: date type, date match
 A labelled zero-results option ("Keep X, change Y") that drops one constraint of the **SearchState** and ranks the remaining trips by distance to it. A search returns at most 2.
 _Avoid_: fallback, suggestion, relaxed result
 
+**Assistant panel**:
+The part of the search page where the user talks to the assistant: greeting, example prompts, conversation and chat box. The search bar next to it is a plain keyword search (ADR-0024).
+_Avoid_: chatbot, widget, sidebar
+
 **Change badge**:
 A label under an assistant reply showing the readable value of a **SearchState** field that the turn changed ("Low effort", "Relax", "cooking"), found by comparing the state before the message with the state the reply returns. Internal fields such as the text synonyms never get one.
 _Avoid_: chip, diff, state chip

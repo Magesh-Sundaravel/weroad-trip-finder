@@ -274,6 +274,11 @@ def test_price_from_is_the_lowest_over_all_matching_departures_not_the_3_shown(
     for trip in trips:
         prices = [d.price_eur for d in hits[trip["id"]].departures]
         assert trip["price_from"] == min(prices)
+        assert trip["price_from_dates"] in {
+            f"{d.start_date} to {d.end_date}"
+            for d in hits[trip["id"]].departures
+            if d.price_eur == trip["price_from"]
+        }
         assert len(trip["departures"]) == min(3, len(prices))
     # Trip 17: its cheapest departure is the 5th, beyond the 3 shown.
     trip_17 = next(t for t in trips if t["id"] == 17)

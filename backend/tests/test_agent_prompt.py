@@ -69,8 +69,8 @@ def test_prompt_maps_latin_america_to_its_destinations(catalog: Catalog) -> None
     ) in prompt
 
 
-def test_default_prompt_version_is_v12() -> None:
-    assert Settings(_env_file=None).prompt_version == "v12"
+def test_default_prompt_version_is_v14() -> None:
+    assert Settings(_env_file=None).prompt_version == "v14"
 
 
 def test_v4_prompt_makes_clear_the_only_unset_and_v3_does_not_say_so(
@@ -219,3 +219,20 @@ def test_v12_prompt_ties_each_price_to_its_own_departure(catalog: Catalog) -> No
     assert "both must come from the same departure" in v12
     assert "name only its first trip" in v12
     assert "$" not in v12
+
+
+def test_v13_prompt_searches_first_then_asks_one_question(catalog: Catalog) -> None:
+    v13 = render_system_prompt(catalog, "v13")
+
+    assert "Always search first" in v13
+    assert "ONE short, concrete question" in v13
+    assert "$" not in v13
+
+
+def test_v14_prompt_sends_questions_to_the_faqs_not_to_search(
+    catalog: Catalog,
+) -> None:
+    v14 = render_system_prompt(catalog, "v14")
+
+    assert "is not a trip request: call only `answer_faq`" in v14
+    assert "$" not in v14

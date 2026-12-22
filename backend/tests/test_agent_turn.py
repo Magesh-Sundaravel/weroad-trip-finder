@@ -149,6 +149,7 @@ def test_tool_result_summarizes_the_search(agent: Agent) -> None:
         "destination",
         "days",
         "price_from",
+        "price_from_dates",
         "departures",
     }
     assert first["destination"] == "Japan"

@@ -5,11 +5,11 @@ paths:
 
 # Frontend (Streamlit)
 
-Streamlit app: one-column search page whose bar is the assistant input. Functional over polished. Runs in the backend uv environment.
+Streamlit app: search page with a keyword search bar, and the assistant in a sidebar panel (ADR-0024). Functional over polished. Runs in the backend uv environment.
 
 ## Layout
 - `frontend/app.py` — entry point and page layout
-- `frontend/components.py` — render helpers (trip tiles, history expander, Change badges)
+- `frontend/components.py` — render helpers (trip tiles, chat messages, Change badges)
 - `frontend/api_client.py` — `httpx` wrappers for the backend; nothing else calls the API
 
 ## Contract with the backend
@@ -21,10 +21,10 @@ Streamlit app: one-column search page whose bar is the assistant input. Function
 
 ## Streamlit conventions
 - The script reruns on every interaction. Keep `SearchState`, chat history and results in `st.session_state`.
-- Call the backend only on first page load (to send the initial search state), on Search button or Enter in the bar, or when the user sends a message (`/chat`). A non-empty bar text, on Enter or Search, goes to `/chat` as the message (ADR-0015) with the stored state, the Page fields and the history; an empty bar on Search goes to `/search` (no LLM). Editing filters or dates alone never calls it. There are no modes: no **Refine with AI**, no **Back to normal search**. Never on every rerun.
-- One column, no `st.sidebar`, no side panel: a row with the bar (`st.text_input`) and the date range picker (`YYYY-MM-DD`); one "Filters" `st.popover` (max price, max days, continents); the Search button (`type="primary"`, red via `.streamlit/config.toml` theme); history in an `st.expander` (always open, kept across Search, with the badges and degraded flag); results in two tabs: **Trips** (tiles, 3 per row: title, destination, days, rating, travel style, effort, next departure with seats, `From €X`, a red `See trip` link button to the trip `url`, and an expander "See N departure dates") and **Departures** (all returned departures: by price ascending with no headings when the state's `sort` is `price`, otherwise by start date under month headings; ordering only, never filtering), built with `st.tabs` / `st.columns` / `st.container`; on zero results the selected alternative's trips get the same two tabs.
-- The bar is a text input (a chat input can't sit in a row), emptied after each reply. Its placeholder hint changes with each follow-up (`HINTS` in `app.py`, cycling). Zero results show the alternatives' blue buttons and trips, or the closest trips: no "Remove X" buttons. Show the stored search text as a "Searching:" caption under it.
-- Search replaces only the Page state fields of the stored state (dates, max price, max days, continents; `text` is kept as stored); fields with no widget, such as `confirmed_only`, are kept. Dates the user changed get `date_mode` `start`; clearing both resets it to `fit`. The date note under the picker follows the stored `date_mode` and is hidden with no dates.
+- Call the backend only on first page load (to send the initial search state), on Search button or Enter in the bar, or when the user sends a message (`/chat`). The bar and Search go to `/search` (no LLM); messages in the assistant panel go to `/chat` with the stored state, the Page fields and the history. Editing filters or dates alone never calls it. There are no modes: no **Refine with AI**, no **Back to normal search**. Never on every rerun.
+- Sidebar (open on load, rendered before the page widgets because a reply sets their values): the assistant panel with a greeting, example prompts until the first message, the conversation, the last Change badges and an `st.chat_input`. Page: a row with the bar (`st.text_input`) and the date range picker (`YYYY-MM-DD`); one "Filters" `st.popover` (max price, max days, continents); the Search button (`type="primary"`, red via `.streamlit/config.toml` theme); a "Showing trips for: ..." caption with every active filter; results in two tabs: **Trips** (tiles, 3 per row: title, destination, days, rating, travel style, effort, next departure with seats, `From €X`, a red `See trip` link button to the trip `url`, and an expander "See N departure dates") and **Departures** (all returned departures: by price ascending with no headings when the state's `sort` is `price`, otherwise by start date under month headings; ordering only, never filtering), built with `st.tabs` / `st.columns` / `st.container`; on zero results the selected alternative's trips get the same two tabs.
+- The bar always shows the stored `text`. A changed bar text is a new subject: drop the stored `TOPIC_FIELDS` (`app.py`), keep every other field. Zero results show the alternatives' blue buttons and trips, or the closest trips: no "Remove X" buttons.
+- Search replaces only the Page state fields of the stored state (bar text, dates, max price, max days, continents); fields with no widget, such as `confirmed_only`, are kept. Dates the user changed get `date_mode` `start`; clearing both resets it to `fit`. The date note under the picker follows the stored `date_mode` and is hidden with no dates.
 - Change badges are readable values computed from the state diff (`components.change_badges`); never show internal fields such as text synonyms.
 - Backend URL from `get_settings()` in `backend/config.py` (`API_URL`), never hardcoded. Importing `config` is the one allowed backend import.
 - Show a spinner during `/search` and an `st.status` during `/chat` ("Understanding your search...", ending "Search complete" or "Search failed"), and `st.error` on failure.

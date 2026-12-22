@@ -6,10 +6,11 @@
 
 These are the 8 decisions that shaped it. Each one has a full write-up in [`docs/adr/`](https://github.com/Magesh-Sundaravel/weroad-trip-finder/tree/main/docs/adr) (the ADR number is in brackets).
 
-## 1. The AI changes the search, code runs the search (ADR-0008, 0015)
+## 1. The AI changes the search, code runs the search (ADR-0008, 0024)
 - **Decision:** The AI only edits a structured "search state" (text, destination, dates, filters). Plain code runs the search and builds the answer. The AI's own text is only the chat message.
 - **Why:** The AI should understand what people mean, but it should never decide what is bookable or write trip data. This also makes search easy to test.
 - **Rejected:** Server-side chat sessions (more infrastructure, no user accounts to tie them to) and letting the AI write the whole response (it could invent trips).
+- **What I changed:** The assistant used to live inside the search bar, where nobody could see it. It now has its own panel, greets the user, shows trips first and then asks one question at a time until the request is specific.
 
 ## 2. "Bookable" is enforced in code, not in the prompt (ADR-0002)
 - **Decision:** A trip is shown only if it has seats left, is not sold out, not unavailable, not on a waiting list, and has not started yet. This filter runs before anything reaches the AI or the screen.
