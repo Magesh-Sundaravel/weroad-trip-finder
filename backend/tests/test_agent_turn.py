@@ -381,27 +381,6 @@ def test_invalid_operation_is_a_tool_error_and_keeps_the_state(
     assert response.state == start
 
 
-@pytest.mark.parametrize(
-    "patch",
-    [
-        {"set": {"destinations": None}, "add": {"destinations": ["Vietnam"]}},
-        {"set": {"destinations": []}},
-    ],
-    ids=["null-with-add", "empty-list"],
-)
-def test_set_null_or_empty_is_a_tool_error_pointing_to_clear(
-    agent: Agent, patch: dict[str, Any]
-) -> None:
-    start = SearchState(destinations=["Japan"], max_price=2000)
-
-    response, result = _patch_turn(agent, patch, start)
-
-    assert result["is_error"] is True
-    assert "state is unchanged" in result["content"]
-    assert 'use clear: {"clear": ["destinations"]}' in result["content"]
-    assert response.state == start
-
-
 def test_mood_levels_map_to_minimum_scores(agent: Agent) -> None:
     response, _ = _patch_turn(
         agent,

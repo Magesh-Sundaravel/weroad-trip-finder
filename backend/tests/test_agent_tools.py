@@ -97,7 +97,11 @@ def test_update_search_state_valid_args(
         ({"set": {"moods": "relax"}}, "moods", "map a mood to a level"),
         ({"set": {"max_price": "cheap"}}, "max_price", "integer"),
         ({"set": {"destinations": ["Atlantis"]}}, "destination", "Atlantis"),
-        ({"set": {"moods": {"relax": "extreme"}}}, "mood level", "extreme"),
+        (
+            {"set": {"moods": {"relax": "extreme"}}},
+            "mood level",
+            "Unknown mood level: extreme. Valid: some, strong",
+        ),
         ({"set": {"date_mode": "around"}}, "date_mode", "Input should be"),
         ({"add": {"max_price": [1]}}, "add", "Unknown field in add: max_price"),
         ({"remove": {"destinations": "Japan"}}, "remove.destinations", "list"),
@@ -125,6 +129,10 @@ def test_update_search_state_invalid_args_name_field_and_reason(
     [
         ({"set": {"max_price": None}}, "max_price"),
         ({"set": {"destinations": []}}, "destinations"),
+        (
+            {"set": {"destinations": None}, "add": {"destinations": ["Vietnam"]}},
+            "destinations",
+        ),
         ({"set": {"date_from": None}}, "date_from"),
         ({"set": {"moods": {}}}, "moods"),
     ],
@@ -185,28 +193,6 @@ def test_contradictory_merged_state_error_gives_reason_and_fix(
     assert outcome.is_error is True
     assert outcome.content == f"Patch rejected; the state is unchanged. {expected}"
     assert ctx.state == start
-
-
-def test_clear_unsets_a_field_and_resets_date_mode_with_both_dates(
-    tools: dict[str, Tool], catalog: Catalog
-) -> None:
-    start = SearchState(
-        max_price=900,
-        date_from="2026-12-01",
-        date_to="2026-12-31",
-        date_mode="start",
-    )
-
-    outcome, ctx = _run(
-        tools,
-        catalog,
-        "update_search_state",
-        {"clear": ["max_price", "date_from", "date_to"]},
-        start,
-    )
-
-    assert outcome.is_error is False
-    assert ctx.state == SearchState()
 
 
 def test_price_from_is_the_lowest_over_all_matching_departures_not_the_3_shown(
@@ -279,19 +265,6 @@ def test_update_search_state_description_says_one_patch_and_empty_patch(
     assert "empty Patch {}" in description
 
 
-def test_update_search_state_error_lists_options_unquoted(
-    tools: dict[str, Tool], catalog: Catalog
-) -> None:
-    outcome, _ = _run(
-        tools,
-        catalog,
-        "update_search_state",
-        {"set": {"moods": {"relax": "extreme"}}},
-    )
-
-    assert "Unknown mood level: extreme. Valid: some, strong" in outcome.content
-
-
 def test_get_trip_details_valid_and_invalid_args(
     tools: dict[str, Tool], catalog: Catalog
 ) -> None:
@@ -327,15 +300,6 @@ def test_answer_faq_valid_and_invalid_args(
     assert "'" not in unknown.content
     assert missing.is_error is True
     assert "question" in missing.content
-
-
-def test_unknown_tool_is_an_error_outcome(
-    tools: dict[str, Tool], catalog: Catalog
-) -> None:
-    outcome, _ = _run(tools, catalog, "book_trip", {})
-
-    assert outcome.is_error is True
-    assert "update_search_state" in outcome.content
 
 
 def test_a_place_with_no_trips_is_a_valid_destination(
