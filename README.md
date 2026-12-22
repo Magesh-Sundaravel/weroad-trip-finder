@@ -40,7 +40,7 @@ These are enforced in code (filters, validators, tests), never only in the promp
 
 | Decision | Why | ADR |
 | --- | --- | --- |
-| Keyword search, not embeddings | 50 trips; deterministic and testable | [0003](docs/adr/0003-keyword-over-embeddings.md) |
+| Hybrid search in Postgres (full text, typo correction, embeddings) | Finds trips by meaning and despite typos; filters stay in tested code | [0025](docs/adr/0025-hybrid-search-in-postgres.md) |
 | Stateless `/chat`; the LLM only proposes patches | No server-side sessions; code re-validates every patch and builds the response | [0008](docs/adr/0008-agent-loop-shape.md) |
 | Claude Haiku 5.5, not Sonnet 5.5 | Sonnet costs 16 times more per turn and scored no better on the golden set | [0006](docs/adr/0006-default-model.md) |
 | Prompt caching | About 6,800 tokens repeat on every call | [0010](docs/adr/0010-prompt-caching.md) |
@@ -89,7 +89,7 @@ Same 42 cases, same prompt (v10, before ADR-0023): Haiku matched Sonnet on searc
 | `docs/` | ADRs (`docs/adr/`), deploy guide, design notes, trade-offs |
 | `data/` | Read-only source data (`trips.json`, `faqs.json`) |
 | `deploy/` | Cloud Run service definition (ADR-0013) |
-| `compose.yaml` | Local Docker compose: backend + frontend |
+| `compose.yaml` | Local Docker compose: Postgres, ingest, backend, frontend |
 | `.github/` | CI workflow (`ci.yml`) |
 | `GLOSSARY.md` | Domain terms |
 
@@ -112,11 +112,13 @@ uv run pytest
 # frontend (from repo root; backend must be running)
 PYTHONPATH=backend uv run --project backend streamlit run frontend/app.py
 
-# or both with Docker (from repo root; reads .env)
+# or everything with Docker, including Postgres (from repo root; reads .env)
 docker compose up --build
 ```
 
-The app is at http://localhost:8501 and the API at http://localhost:8000.
+The app is at http://localhost:8501 (http://localhost:8080 with Docker) and the API at http://localhost:8000.
+
+Without `DATABASE_URL` the backend uses the JSON files and a simpler keyword search. For hybrid search outside Docker, set it and fill the database once (from `backend/`): `uv run python -m store.ingest`.
 
 ### Evals
 
@@ -127,9 +129,15 @@ Real model and Langfuse calls; needs `ANTHROPIC_API_KEY` and `LANGFUSE_*` keys. 
 PYTHONPATH=backend uv run --project backend python -m evals.run [--model M] [--effort E] [--prompt-version V] [--subset ...] [--name N]
 ```
 
+Search quality alone (no model calls; needs an ingested `DATABASE_URL`):
+
+```bash
+PYTHONPATH=backend uv run --project backend python -m evals.search_quality
+```
+
 ### Deploy
 
-One Cloud Run service with two containers (frontend ingress, backend sidecar on localhost) and exactly one instance. Placeholders and commands are in [docs/deploy.md](docs/deploy.md). No key is in the repo, the images or the service definition; the two secrets come from Secret Manager.
+One Cloud Run service with two containers (frontend ingress, backend sidecar on localhost) and exactly one instance. Placeholders and commands are in [docs/deploy.md](docs/deploy.md). No key is in the repo, the images or the service definition; the three secrets come from Secret Manager. Postgres is hosted on Neon.
 
 ## Cost guard
 
@@ -142,7 +150,7 @@ One Cloud Run service with two containers (frontend ingress, backend sidecar on 
 | `DAILY_TURN_LIMIT` | `300` | turns today reached → 429 (`daily_turn_limit`) |
 | `DAILY_COST_LIMIT_USD` | `0.50` | spend today reached → 429 (`daily_cost_limit`) |
 
-Each completed turn adds 1 to the session and daily turns and its cost (token usage × `MODEL_PRICES`) to the daily cost. The frontend shows "Assistant unavailable: showing basic results." and searches the bar text as plain keywords with the current filters (ADR-0015); the rest of the page keeps working.
+Each completed turn adds 1 to the session and daily turns and its cost (token usage × `MODEL_PRICES`) to the daily cost. The frontend shows "Assistant unavailable: showing basic results." and searches the bar text as plain keywords with the current filters (ADR-0024); the rest of the page keeps working.
 
 Turning the assistant off on the live deploy, and where each protection holds: [docs/deploy.md](docs/deploy.md#cost-guard-operations).
 

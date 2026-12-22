@@ -29,12 +29,13 @@ from agent import (
     run_turn,
 )
 from agent.turn import CHAT_TURN_SPAN, LLM_CALL_SPAN, DegradedReason
-from catalog import load_catalog
 from config import REPO_ROOT, Settings
 from langfuse import Evaluation, Langfuse
 from langfuse.api import DatasetItem, NotFoundError
 from observability.tracing import build_langfuse
 from pydantic import BaseModel
+from search import match_in_memory
+from store import Store, open_store
 
 from evals.cases import CASES_PATH, Case, load_cases
 from evals.scorers import TurnScores, aggregate, score_turn, ungrounded_mentions
@@ -414,14 +415,18 @@ def main(argv: Sequence[str] | None = None) -> int:
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     args = parse_args(argv)
     settings = run_settings(args)
+    with open_store(settings) as store:
+        return _run(args, settings, store)
+
+
+def _run(args: argparse.Namespace, settings: Settings, store: Store) -> int:
     cases = load_cases()
     selected = select_cases(cases, args.subset)
     lf = build_langfuse(settings)
     if lf is None:
         logger.error("Langfuse keys are missing: set LANGFUSE_PUBLIC_KEY/SECRET_KEY.")
         return 2
-    catalog = load_catalog(settings.data_dir)
-    agent = build_agent(catalog, settings)
+    agent = build_agent(store.catalog, settings, store.text_matcher)
     client = build_client(settings)
 
     sha = _git("rev-parse", "--short", "HEAD")
@@ -440,6 +445,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         "cases": f"{len(selected)}/{len(cases)}",
         "cases_hash": hashlib.sha1(CASES_PATH.read_bytes()).hexdigest()[:8],
         "trace_source": settings.trace_source,
+        "text_search": "keyword" if store.text_matcher is match_in_memory else "hybrid",
     }
     items = _sync_dataset(lf, cases)
     by_item_id = {items[c.id].id: c for c in selected}

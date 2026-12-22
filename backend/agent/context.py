@@ -2,7 +2,7 @@ from dataclasses import dataclass
 from datetime import date
 
 from catalog import Catalog
-from search import SearchState
+from search import SearchState, TextMatcher, match_in_memory
 
 
 @dataclass
@@ -14,11 +14,13 @@ class TurnContext:
             state that passed validation.
         catalog: The catalog to search and validate against.
         today: Demo today.
+        text_matcher: Finds the trips matching the state's text (ADR-0025).
     """
 
     state: SearchState
     catalog: Catalog
     today: date
+    text_matcher: TextMatcher = match_in_memory
 
 
 @dataclass(frozen=True)

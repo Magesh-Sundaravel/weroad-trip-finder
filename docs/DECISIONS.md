@@ -22,10 +22,10 @@ These are the 8 decisions that shaped it. Each one has a full write-up in [`docs
 - **Why:** The user should always see trips, and choose which condition to give up.
 - **What I changed:** I first relaxed only dates and destination, because more options had confused people. That left searches such as "a cheap trip in Asia" with an empty page, so I reversed it.
 
-## 4. Keyword search, not embeddings (ADR-0003)
-- **Decision:** Match words in the trip title, description and itinerary. The AI adds synonyms ("cooking" also searches "cook", "food").
-- **Why:** There are only 50 trips. Keywords need no extra service, give the same answer every time, and are easy to test.
-- **Rejected:** Embeddings. Accepted trade-off: a few false matches, and quality depends on the AI's synonyms.
+## 4. Hybrid search in Postgres (ADR-0025)
+- **Decision:** Search by words and by meaning (embeddings) in Postgres, fix typos, and merge both rankings. Dates, price and the bookable rule stay in tested code.
+- **Why:** Matching words alone missed trips ("wildlife" found 5 of 13), found unrelated ones, and failed on typos.
+- **What I changed:** I first chose keywords only, because there are just 50 trips. That was too weak for the search bar, which has no AI to add synonyms. It remains as the fallback when the database is down (ADR-0003).
 
 ## 5. A fixed "demo today" date (ADR-0001)
 - **Decision:** The data export date (2026-10-16) is treated as today, and it can be changed with one setting.

@@ -15,6 +15,12 @@ class Settings(BaseSettings):
     Attributes:
         demo_today: The date treated as "today" everywhere (ADR-0001).
         data_dir: Folder holding the read-only source data.
+        database_url: Postgres with the ingested catalog (ADR-0025). Unset means
+            the JSON files and the in-memory keyword search.
+        test_database_url: Throwaway Postgres for `tests/test_store.py`, which wipes
+            it; those tests are skipped when unset.
+        embedding_cache_dir: Where the embedding model is cached; unset uses
+            fastembed's default.
         llm_model: Model id the assistant calls (ADR-0006).
         llm_effort: Effort sent to the model (ADR-0006).
         prompt_version: Selects `agent/prompts/system_<version>.md`.
@@ -36,6 +42,9 @@ class Settings(BaseSettings):
 
     demo_today: date = date(2026, 10, 16)
     data_dir: Path = REPO_ROOT / "data"
+    database_url: SecretStr | None = None
+    test_database_url: SecretStr | None = None
+    embedding_cache_dir: str | None = None
     llm_model: str = "claude-haiku-5-5"
     llm_effort: Literal["low", "medium", "high", "xhigh", "max"] = "low"
     prompt_version: str = "v14"

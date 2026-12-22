@@ -8,12 +8,17 @@ from agent import Agent, LLMClient
 from catalog import Catalog
 from config import get_settings
 from guard import CostGuard
-from search import SearchState
+from search import SearchState, TextMatcher
 
 
 def get_catalog(request: Request) -> Catalog:
     """Return the catalog the app loaded at startup."""
     return request.app.state.catalog
+
+
+def get_text_matcher(request: Request) -> TextMatcher:
+    """Return how the app matches free text (hybrid, or in memory)."""
+    return request.app.state.text_matcher
 
 
 def get_today() -> date:

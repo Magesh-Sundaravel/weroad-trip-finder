@@ -1,4 +1,4 @@
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import date
 
@@ -193,8 +193,9 @@ def _ranked_hits(
     state: SearchState,
     catalog: Catalog,
     today: date,
+    text_scores: Mapping[int, float] | None,
 ) -> list[TripHit]:
-    hits = scored_hits(relaxed, catalog, today)
+    hits = scored_hits(relaxed, catalog, today, text_scores)
     distance = candidate.distance
     if distance is None:
         return sorted_order(hits, state.sort)
@@ -210,7 +211,12 @@ def _ranked_hits(
     return [hit for _, hit in sorted(scored, key=lambda s: s[0])]
 
 
-def relax(state: SearchState, catalog: Catalog, today: date) -> tuple[Alternative, ...]:
+def relax(
+    state: SearchState,
+    catalog: Catalog,
+    today: date,
+    text_scores: Mapping[int, float] | None = None,
+) -> tuple[Alternative, ...]:
     """Return up to 2 alternatives, each dropping exactly one constraint.
 
     Call only when the strict search is empty. Candidates run in priority
@@ -223,6 +229,7 @@ def relax(state: SearchState, catalog: Catalog, today: date) -> tuple[Alternativ
         state: The strict search state.
         catalog: The catalog to search.
         today: Demo today.
+        text_scores: See `search()`.
 
     Returns:
         Alternatives in priority order, each with up to 3 hits.
@@ -234,7 +241,7 @@ def relax(state: SearchState, catalog: Catalog, today: date) -> tuple[Alternativ
         relaxed = candidate.drop(state, catalog)
         if relaxed is None:
             continue
-        hits = _ranked_hits(candidate, relaxed, state, catalog, today)
+        hits = _ranked_hits(candidate, relaxed, state, catalog, today, text_scores)
         trip_ids = frozenset(h.trip.id for h in hits)
         if not hits or trip_ids in seen:
             continue
@@ -267,7 +274,10 @@ def _keep_only(state: SearchState, kept: Constraint | None) -> SearchState:
 
 
 def closest_trips(
-    state: SearchState, catalog: Catalog, today: date
+    state: SearchState,
+    catalog: Catalog,
+    today: date,
+    text_scores: Mapping[int, float] | None = None,
 ) -> tuple[ClosestTrip, ...]:
     """Return up to 3 trips that miss the fewest relaxable constraints (ADR-0023).
 
@@ -280,6 +290,7 @@ def closest_trips(
         state: The strict search state.
         catalog: The catalog to search.
         today: Demo today.
+        text_scores: See `search()`.
 
     Returns:
         Closest trips, best first; empty when no constraint is set or the hard
@@ -287,7 +298,7 @@ def closest_trips(
     """
 
     def passing(relaxed: SearchState) -> set[tuple[int, str]]:
-        hits = scored_hits(relaxed, catalog, today)
+        hits = scored_hits(relaxed, catalog, today, text_scores)
         return {(h.trip.id, d.id) for h in hits for d in h.departures}
 
     active = [c for c in _CANDIDATES if c.is_set(state)]

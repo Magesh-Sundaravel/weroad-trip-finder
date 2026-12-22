@@ -1,6 +1,6 @@
 # Cloud Run service definition. Deploy with (README, "Deploy"):
 #   gcloud run services replace deploy/service.yaml --project YOUR_GCP_PROJECT --region YOUR_REGION
-# Replace every YOUR_* value first. No key lives in this file: the two secrets come from Secret Manager.
+# Replace every YOUR_* value first. No key lives in this file: the three secrets come from Secret Manager.
 apiVersion: serving.knative.dev/v1
 kind: Service
 metadata:
@@ -55,6 +55,11 @@ spec:
               valueFrom:
                 secretKeyRef:
                   name: YOUR_ANTHROPIC_SECRET_NAME
+                  key: latest
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: YOUR_DATABASE_SECRET_NAME
                   key: latest
             - name: LANGFUSE_SECRET_KEY
               valueFrom:

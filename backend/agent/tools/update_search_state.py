@@ -253,7 +253,13 @@ def run(ctx: TurnContext, patch: Any, clear_only: bool = False) -> ToolOutcome:
         )
     except ValueError as exc:
         return ToolOutcome(f"{REJECTED}{exc}", is_error=True)
-    result = summarize(search(ctx.state, ctx.catalog, ctx.today))
+    found = search(
+        ctx.state,
+        ctx.catalog,
+        ctx.today,
+        text_scores=ctx.text_matcher(ctx.state),
+    )
+    result = summarize(found)
     return ToolOutcome(StateUpdated(state=ctx.state, results=result).model_dump_json())
 
 

@@ -1,3 +1,4 @@
+from collections.abc import Callable, Mapping
 from datetime import date
 
 from catalog import Catalog
@@ -7,9 +8,22 @@ from search.relaxation import closest_trips, relax, set_constraints
 from search.results import NoResults, SearchResult, TripHit
 from search.state import SearchState
 
+# Finds the trips matching a state's text, scored by id; None means `search()`
+# should match keywords in memory.
+TextMatcher = Callable[[SearchState], Mapping[int, float] | None]
+
+
+def match_in_memory(state: SearchState) -> None:
+    """The `TextMatcher` used without Postgres: leave the text to `search()`."""
+
 
 def search(
-    state: SearchState, catalog: Catalog, today: date, *, limit: int = 10
+    state: SearchState,
+    catalog: Catalog,
+    today: date,
+    *,
+    limit: int = 10,
+    text_scores: Mapping[int, float] | None = None,
 ) -> SearchResult:
     """Return bookable trips matching `state`, with matching departures nested.
 
@@ -22,6 +36,8 @@ def search(
         catalog: The catalog to search.
         today: Demo today, passed by the caller.
         limit: Maximum number of hits returned.
+        text_scores: Trips matching the state's text, by id, from the hybrid
+            search (ADR-0025). None matches keywords in memory instead.
 
     Raises:
         ValueError: `state` names a destination, continent, travel type or mood
@@ -32,15 +48,15 @@ def search(
         and their matching departures before the `limit` cut.
     """
     state.check_against(catalog)
-    ordered = _strict_hits(state, catalog, today)
+    ordered = _strict_hits(state, catalog, today, text_scores)
     alternatives = ()
     closest = ()
     no_results = None
     if not ordered:
-        no_results = _travelers_cause(state, catalog, today)
-        alternatives = relax(state, catalog, today)
+        no_results = _travelers_cause(state, catalog, today, text_scores)
+        alternatives = relax(state, catalog, today, text_scores)
         if not alternatives:
-            closest = closest_trips(state, catalog, today)
+            closest = closest_trips(state, catalog, today, text_scores)
         if not (no_results or alternatives or closest):
             no_results = NoResults(suggest_remove=set_constraints(state))
     return SearchResult(
@@ -53,18 +69,27 @@ def search(
     )
 
 
-def _strict_hits(state: SearchState, catalog: Catalog, today: date) -> list[TripHit]:
-    hits = scored_hits(state, catalog, today)
+def _strict_hits(
+    state: SearchState,
+    catalog: Catalog,
+    today: date,
+    text_scores: Mapping[int, float] | None,
+) -> list[TripHit]:
+    hits = scored_hits(state, catalog, today, text_scores)
     return sorted_order(hits, state.sort)
 
 
 def _travelers_cause(
-    state: SearchState, catalog: Catalog, today: date
+    state: SearchState,
+    catalog: Catalog,
+    today: date,
+    text_scores: Mapping[int, float] | None,
 ) -> NoResults | None:
     """Name `travelers` as the cause when the strict search is non-empty without it."""
     if state.travelers is None:
         return None
-    hits = _strict_hits(state.model_copy(update={"travelers": None}), catalog, today)
+    without = state.model_copy(update={"travelers": None})
+    hits = _strict_hits(without, catalog, today, text_scores)
     if not hits:
         return None
     seats = max(d.seats_left for h in hits for d in h.departures)

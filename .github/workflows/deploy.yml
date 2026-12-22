@@ -59,6 +59,7 @@ jobs:
             -e "s|YOUR_TAG|$TAG|g" \
             -e "s|YOUR_SERVICE_ACCOUNT|${{ vars.RUNTIME_SERVICE_ACCOUNT }}|g" \
             -e "s|YOUR_ANTHROPIC_SECRET_NAME|${{ vars.ANTHROPIC_SECRET_NAME }}|g" \
+            -e "s|YOUR_DATABASE_SECRET_NAME|${{ vars.DATABASE_SECRET_NAME }}|g" \
             -e "s|YOUR_LANGFUSE_SECRET_NAME|${{ vars.LANGFUSE_SECRET_NAME }}|g" \
             -e "s|YOUR_LANGFUSE_PUBLIC_KEY|${{ vars.LANGFUSE_PUBLIC_KEY }}|g" \
             deploy/service.yaml

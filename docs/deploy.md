@@ -10,8 +10,9 @@ One Cloud Run service with two containers (frontend ingress, backend sidecar on 
 | `YOUR_REGION` | `deploy/service.yaml`, commands below | Cloud Run and Artifact Registry region |
 | `YOUR_REPO` | `deploy/service.yaml`, commands below | Artifact Registry repository name |
 | `YOUR_TAG` | `deploy/service.yaml`, commands below | Image tag |
-| `YOUR_SERVICE_ACCOUNT` | `deploy/service.yaml` | Runtime service account (needs Secret Manager Secret Accessor on both secrets) |
+| `YOUR_SERVICE_ACCOUNT` | `deploy/service.yaml` | Runtime service account (needs Secret Manager Secret Accessor on all three secrets) |
 | `YOUR_ANTHROPIC_SECRET_NAME` | `deploy/service.yaml` | Secret Manager secret holding the Anthropic key |
+| `YOUR_DATABASE_SECRET_NAME` | `deploy/service.yaml` | Secret Manager secret holding the Neon connection string |
 | `YOUR_LANGFUSE_SECRET_NAME` | `deploy/service.yaml` | Secret Manager secret holding the Langfuse secret key |
 | `YOUR_LANGFUSE_PUBLIC_KEY` | `deploy/service.yaml` | Langfuse public key (`pk-lf-...`) |
 | `trip-finder` | `deploy/service.yaml` `metadata.name`, commands below | Service name (change if you like) |
@@ -25,6 +26,7 @@ IMAGES=YOUR_REGION-docker.pkg.dev/YOUR_GCP_PROJECT/YOUR_REPO
 # once: secrets (paste the value on stdin; never commit it)
 gcloud secrets create YOUR_ANTHROPIC_SECRET_NAME --project YOUR_GCP_PROJECT --data-file=-
 gcloud secrets create YOUR_LANGFUSE_SECRET_NAME --project YOUR_GCP_PROJECT --data-file=-
+gcloud secrets create YOUR_DATABASE_SECRET_NAME --project YOUR_GCP_PROJECT --data-file=-   # see "Database (Neon)"
 
 # build and push both images
 docker build -f backend/Dockerfile -t $IMAGES/trip-finder-backend:YOUR_TAG .
@@ -40,7 +42,34 @@ gcloud run services add-iam-policy-binding trip-finder --project YOUR_GCP_PROJEC
   --member=allUsers --role=roles/run.invoker
 ```
 
-No key is in the repo, the images or the service definition; the two secrets come from Secret Manager.
+No key is in the repo, the images or the service definition; the three secrets come from Secret Manager.
+
+## Database (Neon)
+
+Postgres runs on [Neon](https://neon.com) (ADR-0025). Do this once, **before** deploying:
+
+1. Create a Neon project in an EU region, then link it. This writes `DATABASE_URL` to your git-ignored local settings:
+
+   ```bash
+   npm i -g neon@latest && neon login
+   neon init --no-config --no-agent-setup --org-id YOUR_NEON_ORG --project-id YOUR_NEON_PROJECT
+   ```
+
+2. Load the data, from `backend/`:
+
+   ```bash
+   uv run python -m store.ingest   # "Ingested 50 trips, 1504 search chunks"
+   ```
+
+3. Copy the connection string into a secret without showing it, and let the runtime service account read it:
+
+   ```bash
+   printf %s "$(neon connection-string --pooled)" | gcloud secrets create YOUR_DATABASE_SECRET_NAME --project YOUR_GCP_PROJECT --data-file=-
+   gcloud secrets add-iam-policy-binding YOUR_DATABASE_SECRET_NAME --project YOUR_GCP_PROJECT \
+     --member=serviceAccount:YOUR_SERVICE_ACCOUNT@YOUR_GCP_PROJECT.iam.gserviceaccount.com --role=roles/secretmanager.secretAccessor
+   ```
+
+After a change to `data/` or the embedding model, run step 2 again and restart the service. If Neon can't be reached, the app uses the JSON files and the keyword search, and logs "Postgres unavailable".
 
 ## Automatic deploy (GitHub Actions)
 
@@ -81,7 +110,7 @@ Then add these as **repository variables** (GitHub: Settings → Secrets and var
 | --- | --- |
 | `GCP_PROJECT`, `GCP_REGION`, `AR_REPO` | same as the placeholders above |
 | `RUNTIME_SERVICE_ACCOUNT` | the runtime account's name, without `@project...` |
-| `ANTHROPIC_SECRET_NAME`, `LANGFUSE_SECRET_NAME` | the two Secret Manager secret names |
+| `ANTHROPIC_SECRET_NAME`, `DATABASE_SECRET_NAME`, `LANGFUSE_SECRET_NAME` | the three Secret Manager secret names |
 | `LANGFUSE_PUBLIC_KEY` | `pk-lf-...` |
 | `WIF_PROVIDER` | the path printed by the last command |
 | `DEPLOYER_SERVICE_ACCOUNT` | `trip-finder-deployer@YOUR_GCP_PROJECT.iam.gserviceaccount.com` |
